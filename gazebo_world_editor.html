@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>World Editor · Gazebo</title>
+<title>World Editor · Gazebo + MuJoCo</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@ svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .brand svg{width:28px;height:28px}
 .brand small{display:block;font:500 11px/1.2 var(--f);color:var(--mute);letter-spacing:0}
 .grp{display:flex;gap:4px}
-.doc{display:flex;align-items:center;gap:8px;min-width:0;padding-left:10px;border-left:1px solid var(--line)}
+.doc{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;padding-left:10px;border-left:1px solid var(--line)}
 .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;min-width:60px;flex:none}
 .sp{flex:1}
 button{display:inline-flex;align-items:center;gap:6px;background:var(--raise);color:var(--text);border:1px solid var(--line2);border-radius:var(--r1);padding:6px 10px;cursor:pointer;font:600 13px/1.1 Barlow,sans-serif;white-space:nowrap;transition:background .12s,border-color .12s}
@@ -118,6 +118,10 @@ textarea{min-height:300px;font:12px/1.5 ui-monospace,"JetBrains Mono",Menlo,Cons
 #view{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 50% -10%,#2B2C2F 0%,#16171A 45%,#0A0A0B 100%)}
 #view canvas{display:block}
 #hud{position:absolute;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;z-index:2;background:rgba(10,10,11,.78);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:var(--r2);padding:5px 6px 5px 10px}
+.pill.fmt{background:rgba(77,141,255,.14);color:#9DBDFF;padding:2px 8px;margin-left:6px;font-size:11px;letter-spacing:0;text-transform:none;vertical-align:1px}.pill.fmt::before{display:none}
+#code{position:absolute;left:12px;top:12px;bottom:12px;width:min(48%,620px);margin:0;padding:12px 14px;overflow:auto;z-index:3;background:rgba(10,10,11,.92);border:1px solid var(--line);border-radius:var(--r2);color:var(--steel);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2}
+#templates .btns{justify-content:center;margin-top:6px}#templates h3{margin-top:18px}
+.cwarn{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:var(--r1);padding:6px 10px}
 #hud label{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12px;font-weight:600}
 #legend{position:absolute;left:12px;bottom:12px;z-index:2;display:flex;gap:10px;font:600 11px var(--f);color:var(--mute);background:rgba(10,10,11,.6);border:1px solid var(--line);border-radius:var(--r1);padding:5px 9px}
 #legend span::before{content:"";display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;background:currentColor}
@@ -224,10 +228,10 @@ body.walling #view canvas{cursor:crosshair}
   <button id="bHome" class="icon" title="Home: your saved worlds and start page" aria-label="Home"><svg class="i"><use href="#i-home"/></svg></button>
   <div class="brand" id="brandHome" role="button" tabindex="0" title="Home" style="cursor:pointer">
    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#E3241B"/><path d="M8 22.5 16 18l8 4.5M8 17.5 16 13l8 4.5M16 8l-8 4.5L16 17l8-4.5z" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/></svg>
-   <div>World Editor<small>for Gazebo worlds</small></div>
+   <div>World Editor<small>for Gazebo and MuJoCo</small></div>
   </div>
   <div class="grp">
-   <button id="bOpen" title="Open a .world or .sdf file (Ctrl+O)"><svg class="i"><use href="#i-file"/></svg><span>Open</span></button>
+   <button id="bOpen" title="Open a Gazebo .world / .sdf or a MuJoCo .xml file (Ctrl+O)"><svg class="i"><use href="#i-file"/></svg><span>Open</span></button>
    <button id="bFolder" title="Add a workspace or models folder, so model:// and package:// meshes can be shown"><svg class="i"><use href="#i-folder"/></svg><span>Folder</span></button>
    <button id="bMeshes" title="Add mesh or texture files (.stl .dae .obj .glb .png …)"><svg class="i"><use href="#i-cube"/></svg><span>Meshes</span></button>
   </div>
@@ -248,6 +252,7 @@ body.walling #view canvas{cursor:crosshair}
    <button id="bSave" class="primary" title="Save (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg><span>Save</span></button>
    <button id="bSaveAs" class="icon" title="Save as a new file" aria-label="Save as"><svg class="i"><use href="#i-saveas"/></svg></button>
    <button id="bDownload" class="icon" title="Download a copy" aria-label="Download"><svg class="i"><use href="#i-download"/></svg></button>
+   <button id="bConvert" class="icon" title="Export as MJCF" aria-label="Export as MJCF"><svg class="i"><use href="#i-merge"/></svg></button>
   </div>
  </header>
  <aside id="left">
@@ -265,7 +270,7 @@ body.walling #view canvas{cursor:crosshair}
      <button id="bWalls" title="Draw walls on the floor (L)"><svg class="i"><use href="#i-wall"/></svg>Walls</button>
     </div>
    </section>
-   <section><div class="hrow"><h3>Scene</h3><span class="count" id="count"></span></div>
+   <section><div class="hrow"><h3>Scene <span class="pill fmt" id="fmt" hidden></span></h3><span class="count" id="count"></span></div>
     <input id="filter" type="search" placeholder="Filter by name" aria-label="Filter scene by name"><div id="list"></div>
    </section>
    <div id="warns"></div>
@@ -290,16 +295,19 @@ body.walling #view canvas{cursor:crosshair}
  <main id="view">
   <div id="legend" aria-hidden="true"><span class="lx">X</span><span class="ly">Y</span><span class="lz">Z</span><em>grid 1 m</em></div>
   <div id="hud">
+   <div id="sim" class="grp" hidden><button id="bPlay" title="Run MuJoCo physics in the browser">Play</button><button id="bReset" title="Stop and put everything back where it was" disabled>Reset</button></div>
+   <button id="bCode" class="icon" title="Show the file’s code, updated as you edit" aria-label="Show code" aria-pressed="false"><svg class="i"><use href="#i-code"/></svg></button>
    <label title="Mouse-wheel zoom speed"><svg class="i"><use href="#i-zoom"/></svg><input type="range" id="zspeed" min="0.2" max="3" step="0.1" value="1" aria-label="Zoom speed"></label>
    <button id="bFit" title="Show the whole world (A)"><svg class="i"><use href="#i-target"/></svg><span>Fit all</span></button>
   </div>
+  <pre id="code" hidden aria-label="File code"></pre>
   <div id="toast" role="status"></div>
   <div id="modal"></div>
   <div id="dragcover">Drop a world, mesh files, a folder or a .zip</div>
   <div id="empty"><div class="drop">
     <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="16" fill="rgba(227,36,27,.12)" stroke="rgba(227,36,27,.5)"/><path d="M16 42 32 50l16-8M16 33l16 8 16-8M32 14l-16 8 16 8 16-8z" fill="none" stroke="#FF3B30" stroke-width="2.6" stroke-linejoin="round"/></svg>
-    <h2>Open a Gazebo world</h2>
-    <p>Drop a <code>.world</code> or <code>.sdf</code> file anywhere on this page. Add your meshes, workspace folder or a .zip of them too, and models appear the way they do in Gazebo.</p>
+    <h2>Open a Gazebo world or MuJoCo scene</h2>
+    <p>Drop a Gazebo <code>.world</code> / <code>.sdf</code> or a MuJoCo <code>.xml</code> file anywhere on this page. Add your meshes, workspace folder or a .zip of them too, and models appear the way they do in Gazebo.</p>
     <div class="btns">
       <button class="primary" id="eOpen"><svg class="i"><use href="#i-file"/></svg>Open world file</button>
       <button id="eFolder"><svg class="i"><use href="#i-folder"/></svg>Open folder</button>
@@ -308,6 +316,7 @@ body.walling #view canvas{cursor:crosshair}
       <button id="ePaste"><svg class="i"><use href="#i-paste"/></svg>Paste XML</button>
       <button id="eZip"><svg class="i"><use href="#i-zip"/></svg>Open .zip</button>
     </div>
+    <div id="templates"></div>
     <div id="recent"></div>
     <div id="emptyMsg"></div>
     <p class="fine">Chrome and Edge save straight back into your file. Other browsers download a copy.</p>
@@ -330,6 +339,9 @@ import {MTLLoader} from 'three/addons/loaders/MTLLoader.js';
 import {unzip as fflUnzip} from 'fflate';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {detectFormat} from './js/xml.js';
+import * as SDFA from './js/sdf_adapter.js';
+import * as MJ from './js/mjcf_adapter.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -538,6 +550,7 @@ function loadModel(uri) {
 }
 
 // =====================================================================  XML document
+let FMT = 'sdf';                                       // 'sdf' (Gazebo) or 'mjcf' (MuJoCo): the format of the open file
 let doc = null, decl = '', fileName = '', fileHandle = null, worldPath = null, worldDir = null;
 let dirty = false, liveSave = true, lastMod = 0, saving = Promise.resolve();
 let undo = [], redo = [];
@@ -553,7 +566,7 @@ function serialize() {
   const s = new XMLSerializer();
   return (decl ? decl + '\n' : '') + [...doc.childNodes].map(n => s.serializeToString(n)).join('\n') + '\n';
 }
-const container = () => { const r = doc.documentElement; if (r.tagName === 'world') return r; return kid(r, 'world') || r; };
+const container = () => { const r = doc.documentElement; if (r.tagName === 'world') return r; return kid(r, 'world') || kid(r, 'worldbody') || r; };
 const kids = el => [...el.children];
 const kid = (el, tag) => kids(el).find(c => c.tagName === tag) || null;
 const kidsOf = (el, tag) => kids(el).filter(c => c.tagName === tag);
@@ -618,6 +631,7 @@ function readPose(el) {
   return v;
 }
 function writePose(el, pose) {
+  if (FMT === 'mjcf') return MJ.writePose(doc, el, pose);
   const pe = ensure(el, 'pose', true);
   let p = pose.map(Number);
   if (pe.getAttribute('rotation_format') === 'quat_xyzw') pe.removeAttribute('rotation_format');
@@ -638,7 +652,8 @@ let S = null, warnings = [], buildTok = 0;
 async function buildEntities() {
   warnings = [];
   const ents = [];
-  for (const el of kids(container())) {
+  if (FMT === 'mjcf') ents.push(...MJ.entities(doc, f => { const p = resolveFile(f, worldDir); return p && { path: p, ext: p.split('.').pop().toLowerCase() }; }, warnings));
+  else for (const el of kids(container())) {
     let n = null;
     if (el.tagName === 'model') n = await modelNode(el, true, worldDir);
     else if (el.tagName === 'include') n = await includeNode(el, true);
@@ -897,7 +912,7 @@ function addLight(g, n) {
   g.traverse(o => { o.userData.marker = true; });        // light gizmos take no space: leave them out of Fit all
 }
 function buildNode(n, parent, top) {
-  const g = new THREE.Group(); g.rotation.order = 'ZYX'; applyPose(g, n.pose); g.userData.top = top;
+  const g = new THREE.Group(); g.rotation.order = 'ZYX'; applyPose(g, n.pose); g.userData.top = top; g.userData.bodyId = n.bodyId;
   if (n.kind === 'visual') addVisual(g, n); else if (n.kind === 'light') addLight(g, n);
   for (const c of n.children || []) buildNode(c, g, top);
   parent.add(g); return g;
@@ -917,7 +932,7 @@ async function refresh() {
     ceil.forEach(e => hiddenKeys.add(e.key));
     if (ceil.length) setTimeout(() => toast(`Hid ${ceil.length === 1 ? 'the ceiling' : ceil.length + ' ceilings'} so you can see inside. Use the eye in the Scene list to show ${ceil.length === 1 ? 'it' : 'them'}.`), 600);
   }
-  S = ents; rebuild3D(); updateStatus();
+  S = ents; rebuild3D(); updateStatus(); showCode();
   if (firstLoad) { firstLoad = false; setTimeout(frameAll, 50); }
 }
 
@@ -978,6 +993,7 @@ function focusSel() { const g = groups.get(selected); if (g) { const b = new THR
 // =====================================================================  editing
 function edit(fn) {
   if (!doc) return;
+  stopSim();
   const before = serialize();
   try {
     const r = fn();
@@ -1003,6 +1019,7 @@ function setName(el, name) {
   return { select: name };
 }
 function setGeom(vis, params) {
+  if (FMT === 'mjcf') return MJ.setGeom(doc, vis, params);
   const shape = kid(vis, 'geometry') && kid(vis, 'geometry').firstElementChild; if (!shape) throw new Error('This visual has no geometry');
   const allowed = GEOM_KEYS[shape.tagName] || {}, nv = {};
   for (const [k, v] of Object.entries(params)) {
@@ -1020,7 +1037,15 @@ function setGeom(vis, params) {
       for (const [k, v] of Object.entries(nv)) ensure(cs, k).textContent = v;
   }
 }
+function setStatic(el, on) {
+  if (FMT !== 'mjcf') { ensure(el, 'static', true).textContent = on ? 'true' : 'false'; return; }
+  if (el.tagName !== 'body') throw new Error('A geom placed straight in the worldbody is always static. Put it in a <body> with a <freejoint/> to make it move.');
+  const free = kids(el).filter(c => c.tagName === 'freejoint' || (c.tagName === 'joint' && c.getAttribute('type') === 'free'));
+  if (on && kids(el).some(c => c.tagName === 'joint' && !free.includes(c))) throw new Error('This body has joints. Remove them in the XML to make it static.');
+  if (on) free.forEach(removePretty); else if (!free.length) insertPretty(el, mk('freejoint'), el.firstElementChild);
+}
 function setColor(vis, rgba) {
+  if (FMT === 'mjcf') return MJ.setColor(vis, rgba);
   const m = ensure(vis, 'material');
   for (const s of kidsOf(m, 'script')) removePretty(s);
   const t = fmtList(rgba.map(x => Math.min(1, Math.max(0, x))));
@@ -1031,6 +1056,12 @@ const GEOM_XML = { box: '<box><size>1 1 1</size></box>', cylinder: '<cylinder><r
 const NEW_COLOR = { box: '0.8 0.3 0.1 1', cylinder: '0.1 0.45 0.8 1', sphere: '0.2 0.7 0.3 1' };
 function addShape(shape) {
   const names = topNames(); let i = 1; while (names.has(`${shape}_${i}`)) i++;
+  if (FMT === 'mjcf') {                                 // a free-moving body, so it falls when the physics runs
+    const half = { box: '0.5 0.5 0.5', cylinder: '0.5 0.5', sphere: '0.5' }[shape];
+    const xml = `<body name="${shape}_${i}" pos="${fmtList([orbit.target.x, orbit.target.y, .5])}"><freejoint/><geom type="${shape}" size="${half}" rgba="${NEW_COLOR[shape]}"/></body>`;
+    insertPretty(container(), doc.importNode(parseXml(xml).documentElement, true));
+    return { select: `${shape}_${i}` };
+  }
   const name = `${shape}_${i}`, [ixx, iyy, izz] = INERTIA[shape], g = GEOM_XML[shape], c = NEW_COLOR[shape];
   const xml = `<model name="${name}"><static>true</static><pose>${fmtList([orbit.target.x, orbit.target.y, .5, 0, 0, 0])}</pose><link name="link"><inertial><mass>1</mass><inertia><ixx>${ixx}</ixx><ixy>0</ixy><ixz>0</ixz><iyy>${iyy}</iyy><iyz>0</iyz><izz>${izz}</izz></inertia></inertial><collision name="collision"><geometry>${g}</geometry></collision><visual name="visual"><geometry>${g}</geometry><material><ambient>${c}</ambient><diffuse>${c}</diffuse></material></visual></link></model>`;
   insertPretty(container(), doc.importNode(parseXml(xml).documentElement, true));
@@ -1043,6 +1074,7 @@ function duplicate(el) {
   const base = old.replace(/_\d+$/, ''), names = topNames(); let i = 1; while (names.has(`${base}_${i}`)) i++;
   const name = `${base}_${i}`;
   if (clone.tagName === 'include') ensure(clone, 'name', true).textContent = name; else clone.setAttribute('name', name);
+  if (FMT === 'mjcf') clone.querySelectorAll('[name]').forEach(n => n.setAttribute('name', `${n.getAttribute('name')}_${i}`));   // MJCF names must be unique
   const e = entity(selected); const p = kid(clone, 'pose') ? readPose(clone) : (e ? [...e.pose] : [0, 0, 0, 0, 0, 0]);
   p[0] += 1; writePose(clone, p);
   return { select: name };
@@ -1081,13 +1113,13 @@ function pasteXml() {
 function loadWorld(text, name, handle, path, opts = {}) {
   if (!text || !text.trim()) { showEmptyRead(name); return; }
   let d; try { d = parseXml(text); } catch (e) { return toast('Could not read this file: ' + e.message); }
-  const r = d.documentElement.tagName;
-  if (r !== 'sdf' && r !== 'world') return toast(`This doesn't look like an SDF world (root is <${r}>)`);
-  doc = d; decl = (text.match(/^[\uFEFF\s]*(<\?xml[^>]*\?>)/) || [])[1] || '';
+  const fmt = detectFormat(d);
+  if (!fmt) return toast(`This isn't a Gazebo world or a MuJoCo scene (its root is <${d.documentElement.tagName}>)`);
+  stopSim(); FMT = fmt; doc = d; decl = (text.match(/^[\uFEFF\s]*(<\?xml[^>]*\?>)/) || [])[1] || '';
   fileName = name; fileHandle = handle || null; worldPath = path || null; worldDir = path ? dirname(path) : null;
   if (!worldPath) linkWorldPath();
   undo = []; redo = []; dirty = false; selected = null; firstLoad = true; modelCache.clear();
-  $('#emptyMsg').innerHTML = ''; $('#empty').style.display = 'none'; document.title = name + ' – Gazebo World Editor';
+  $('#emptyMsg').innerHTML = ''; $('#empty').style.display = 'none'; document.title = name + ' – World Editor';
   if (fileHandle) fileHandle.getFile().then(f => lastMod = f.lastModified).catch(() => {});
   if (WALL.on) stopWalls();
   hiddenKeys.clear();
@@ -1139,7 +1171,7 @@ async function saveAs() {
   if (!doc) return;
   if (!('showSaveFilePicker' in window)) return download();
   try {
-    const h = await window.showSaveFilePicker({ suggestedName: fileName || 'world.world', types: [{ description: 'Gazebo world', accept: { 'application/xml': ['.world', '.sdf'] } }] });
+    const h = await window.showSaveFilePicker({ suggestedName: fileName || 'world.world', types: [FMT === 'mjcf' ? { description: 'MuJoCo scene', accept: { 'application/xml': ['.xml'] } } : { description: 'Gazebo world', accept: { 'application/xml': ['.world', '.sdf'] } }] });
     fileHandle = h; fileName = h.name; await writeTo(h); dirty = false; updateStatus();
   } catch (e) { if (e.name !== 'AbortError') toast(e.message); }
 }
@@ -1195,7 +1227,11 @@ function setStatus(text, cls = '') { const p = $('#status'); p.textContent = tex
 function updateStatus() {
   $('#file').textContent = doc ? fileName : 'No file'; $('#file').title = worldPath || fileName || '';
   $('#bUndo').disabled = !undo.length; $('#bRedo').disabled = !redo.length;
-  for (const b of ['#bSave', '#bSaveAs', '#bDownload']) $(b).disabled = !doc;
+  for (const b of ['#bSave', '#bSaveAs', '#bDownload', '#bConvert', '#bCode']) $(b).disabled = !doc;
+  $('#fmt').hidden = !doc; $('#fmt').textContent = FMT === 'mjcf' ? 'MuJoCo · MJCF' : 'Gazebo · SDF';
+  const cv = FMT === 'mjcf' ? 'Export as SDF' : 'Export as MJCF';
+  $('#bConvert').title = cv + ': a copy in the other simulator’s format, with a list of anything that could not be converted'; $('#bConvert').setAttribute('aria-label', cv);
+  $('#sim').hidden = !doc || FMT !== 'mjcf';
   if (!doc) return setStatus('Drop a world file', 'idle');
   if (!fileHandle) return setStatus('Saved in library', 'idle');
   setStatus(dirty ? 'Unsaved changes' : 'Saved to file', dirty ? 'dirty' : '');
@@ -1250,13 +1286,13 @@ function renderProps() {
     const keys = [['W', 'Move tool'], ['E', 'Rotate tool'], ['F', 'Focus the selection'], ['A', 'Fit the whole world'], ['Scroll', 'Zoom to the pointer'], ['Double-click', 'Centre on a spot'], ['Del', 'Delete'], ['Ctrl D', 'Duplicate'], ['Ctrl Z', 'Undo'], ['Ctrl S', 'Save'], ['H', 'Home'], ['L', 'Draw walls']];
     const keyHtml = `<div class="keys">${keys.map(([k, d]) => `<span>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join('')}</span><span>${d}</span>`).join('')}</div>`;
     p.innerHTML = doc ? `<div class="ph"><div class="badge">${icon('world')}</div><div style="min-width:0"><div class="kind">World</div><div style="font:600 17px var(--f);overflow:hidden;text-overflow:ellipsis">${esc(container().getAttribute('name') || fileName)}</div></div></div>
-      <p class="muted" style="margin:0 0 4px">Select a model in the view or the scene list to move it, resize it or change its colour. ${!fileHandle ? 'Each change is kept in your browser library (Worlds tab). Use Save as or Download to write a .world file.' : liveSave ? `Each change is saved into <b style="color:var(--text)">${esc(fileName)}</b> as you make it.` : 'Live save is off, so press Save when you are done.'}</p>
+      <p class="muted" style="margin:0 0 4px">Select a model in the view or the scene list to move it, resize it or change its colour. ${!fileHandle ? 'Each change is kept in your browser library (Worlds tab). Use Save as or Download to write it to a file.' : liveSave ? `Each change is saved into <b style="color:var(--text)">${esc(fileName)}</b> as you make it.` : 'Live save is off, so press Save when you are done.'}</p>
       <h3>Shortcuts</h3>${keyHtml}`
       : `<h3>Getting started</h3><p class="muted" style="margin-top:0">Drop your <code>.world</code> file on the view. Add your workspace folder or mesh files too, so meshes and <code>model://</code> includes load. Every edit updates the file.</p><h3>Shortcuts</h3>${keyHtml}`;
     return;
   }
   const ro = !e.el, dis = ro ? 'disabled' : '';
-  const kindLabel = { model: 'Model', include: 'Included model', light: 'Light' }[e.kind] || e.kind;
+  const kindLabel = { model: FMT === 'mjcf' ? (e.el && e.el.tagName === 'geom' ? 'Geom' : 'Body') : 'Model', include: 'Included model', light: 'Light' }[e.kind] || e.kind;
   let h = `<div class="ph"><div class="badge">${icon(KIND_ICON[e.kind] || 'cube')}</div><div style="flex:1;min-width:0"><div class="kind">${kindLabel}</div><input id="pName" value="${esc(e.name)}" ${dis} aria-label="Name"></div></div>`;
   if (e.kind !== 'light') h += `<div class="flags"><label class="tog"><input type="checkbox" id="pStatic" ${e.static ? 'checked' : ''} ${dis}><span>Static</span></label></div>`;
   if (e.kind === 'include') h += `<div class="sub">Source</div><input value="${esc(e.uri)}" disabled>` + (e.resolved ? '' : '<div class="warn">Model files not found, so a stand-in is shown. Add the folder that contains this model.</div>');
@@ -1274,7 +1310,7 @@ function renderProps() {
   p.innerHTML = h;
   if (ro) return;
   $('#pName').onchange = ev => edit(() => setName(e.el, ev.target.value));
-  const st = $('#pStatic'); if (st) st.onchange = ev => edit(() => { ensure(e.el, 'static', true).textContent = ev.target.checked ? 'true' : 'false'; });
+  const st = $('#pStatic'); if (st) st.onchange = ev => edit(() => setStatic(e.el, ev.target.checked));
   p.querySelectorAll('[data-pose]').forEach(inp => inp.onchange = () => {
     const k = +inp.dataset.pose, v = parseFloat(inp.value); if (!Number.isFinite(v)) return;
     const pose = [...e.pose]; pose[k] = k > 2 ? v * D2R : v; edit(() => writePose(e.el, pose));
@@ -1468,6 +1504,7 @@ function meshUri(p) {                                // how a library mesh is re
 }
 function addAsset(id, at) {
   const a = assets.get(id); if (!a) return;
+  if (FMT === 'mjcf') return toast('Library models are Gazebo models, so they can be added to Gazebo worlds only for now.');
   const go = () => edit(() => {
     const [x, y] = at || [orbit.target.x, orbit.target.y];
     let xml;
@@ -1570,6 +1607,7 @@ $('#wMerge').onclick = () => doc ? openMerge(null) : toast('Open a world first, 
 // =====================================================================  merge two worlds
 function openMerge(w) {
   if (!doc) return toast('Open a world first, then merge another into it.');
+  if (FMT === 'mjcf') return toast('Merging works for Gazebo worlds only for now.');
   const opts = () => savedWorlds.filter(x => !curWorld || x.id !== curWorld.id);
   $('#modal').innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <h2 id="mTitle">Merge a world into ${esc(fileName)}</h2>
@@ -1661,6 +1699,7 @@ const wallMat = new THREE.MeshStandardMaterial({ color: 0xE3241B, transparent: t
 const dotMat = new THREE.MeshBasicMaterial({ color: 0xFF3B30 });
 try { Object.assign(WALL, JSON.parse(localStorage.getItem('gwe.walls') || '{}'), { on: false, pts: [] }); } catch {}
 function startWalls() {
+  if (doc && FMT === 'mjcf') return toast('Walls are for Gazebo worlds for now. In MuJoCo, add a box and resize it.');
   if (!doc) return newWorld('walls_world.world', true);
   WALL.on = true; WALL.pts = []; select(null); tc.detach();
   document.body.classList.add('walling'); $('#bWalls') && $('#bWalls').classList.add('on');
@@ -1779,6 +1818,7 @@ async function goHome() {
     savedWorlds.sort((a, b) => (b.updated || 0) - (a.updated || 0));
   }
   if (dirty && fileHandle && liveSave) { try { await save(); } catch {} }
+  stopSim(); $('#code').hidden = true; $('#bCode').setAttribute('aria-pressed', 'false'); $('#bCode').classList.remove('on');
   doc = null; S = null; curWorld = null; fileHandle = null; fileName = ''; worldPath = null; worldDir = null;
   undo = []; redo = []; dirty = false; selected = null; hiddenKeys.clear(); warnings = [];
   tc.detach(); worldRoot.clear(); groups.clear(); if (selBox) { scene.remove(selBox); selBox = null; }
@@ -1791,6 +1831,99 @@ $('#bHome').onclick = goHome;
 $('#brandHome').onclick = goHome;
 $('#brandHome').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } };
 $('#eZip').onclick = () => pickZip(true);
+
+// =====================================================================  code panel, export to the other format, templates
+function showCode() { if (doc && !$('#code').hidden) $('#code').textContent = serialize(); }
+$('#bCode').onclick = () => { const c = $('#code'); c.hidden = !c.hidden; $('#bCode').setAttribute('aria-pressed', String(!c.hidden)); $('#bCode').classList.toggle('on', !c.hidden); showCode(); };
+function saveText(text, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/xml' }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function openConvert() {
+  if (!doc) return;
+  const toMj = FMT === 'sdf', name = fileName.replace(/\.[^.]*$/, '') + (toMj ? '.xml' : '.world');
+  let sc, out;
+  try { sc = (toMj ? SDFA : MJ).toScene(serialize()); out = (toMj ? MJ : SDFA).fromScene(sc); }
+  catch (e) { return toast('Could not convert: ' + e.message); }
+  const warns = [...new Set([...sc.warnings, ...out.warnings])];
+  $('#modal').innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+    <h2 id="cTitle">Export as ${toMj ? 'MuJoCo MJCF' : 'Gazebo SDF'}</h2>
+    <p class="muted" style="margin-top:0">${sc.bodies.length} bod${sc.bodies.length === 1 ? 'y' : 'ies'} and ${sc.lights.length} light${sc.lights.length === 1 ? '' : 's'} converted. ${warns.length ? `${warns.length} warning${warns.length === 1 ? '' : 's'}, mostly parts the other format can’t hold:` : 'Everything was converted.'}</p>
+    ${warns.length ? `<div class="cwarn">${warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</div>` : ''}
+    <div class="btns" style="margin-top:16px;justify-content:flex-end"><button id="cCancel">Cancel</button><button id="cOpen">Open the copy here</button><button id="cSave" class="primary">${icon('download')}Download ${esc(name)}</button></div></div>`;
+  $('#modal').style.display = 'grid';
+  $('#cCancel').onclick = closeModal;
+  $('#cOpen').onclick = () => { closeModal(); loadWorld(out.text, name, null, null); };
+  $('#cSave').onclick = () => { saveText(out.text, name); closeModal(); };
+}
+$('#bConvert').onclick = openConvert;
+const TEMPLATES = [['empty_room', 'Empty room'], ['table_objects', 'Table with objects'], ['ramp', 'Ramp']];
+$('#templates').innerHTML = '<h3>Start from a template</h3>' + [['world', 'Gazebo'], ['xml', 'MuJoCo']].map(([ext, simName]) =>
+  `<div class="btns">${TEMPLATES.map(([f, label]) => `<button data-tpl="${f}.${ext}">${label} · ${simName}</button>`).join('')}</div>`).join('');
+$('#templates').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tpl]'); if (!b) return;
+  try { const r = await fetch('examples/' + b.dataset.tpl); if (!r.ok) throw new Error(r.status); loadWorld(await r.text(), b.dataset.tpl, null, null); }
+  catch (err) { toast('Could not load the template: ' + err.message); }
+});
+
+// =====================================================================  MuJoCo physics preview (MJCF only)
+// The official MuJoCo WebAssembly build (about 6 MB) is downloaded the first time Play is pressed.
+const MUJOCO_URL = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.1.0/mujoco.js';
+let mjLib = null, sim = null;
+function updateSim() {
+  $('#bPlay').textContent = sim && sim.running ? 'Pause' : 'Play';
+  $('#bPlay').disabled = false; $('#bReset').disabled = !sim;
+}
+function stopSim() {
+  if (!sim) return;
+  sim.data.delete(); sim.model.delete(); sim = null;
+  if (S) rebuild3D();                                    // back to the poses in the file
+  updateSim();
+}
+async function playSim() {
+  if (sim) { sim.running = !sim.running; sim.last = performance.now(); return updateSim(); }
+  $('#bPlay').disabled = true; $('#bPlay').textContent = 'Loading…';
+  try {
+    mjLib = mjLib || await (await import(MUJOCO_URL)).default();
+    const dir = '/scene' + Date.now(), C = MJ.context(doc);
+    mjLib.FS.mkdirTree(dir);
+    for (const m of C.meshes.values()) {                // mesh files the scene points to, from the folders you added
+      const rel = (C.meshdir ? C.meshdir.replace(/\/?$/, '/') : '') + m.file, p = resolveFile(rel, worldDir);
+      if (!p || rel.startsWith('/')) continue;
+      mjLib.FS.mkdirTree(dir + '/' + dirname(norm(rel)));
+      mjLib.FS.writeFile(dir + '/' + norm(rel), new Uint8Array(await readBuf(p)));
+    }
+    mjLib.FS.writeFile(dir + '/scene.xml', serialize());
+    const model = mjLib.MjModel.from_xml_path(dir + '/scene.xml');
+    sim = { model, data: new mjLib.MjData(model), running: true, last: performance.now() };
+    select(null);
+    if (model.nbody - 1 !== doc.getElementsByTagName('body').length) toast('Some bodies come from included files, so they are not shown moving.');
+    requestAnimationFrame(simTick);
+  } catch (e) {
+    toast('MuJoCo could not load this scene: ' + String(e && e.message || e).replace(/^MuJoCo Error: /, ''));
+  }
+  updateSim();
+}
+const ONE = new THREE.Vector3(1, 1, 1), simM = new THREE.Matrix4(), simInv = new THREE.Matrix4();
+function simTick() {
+  if (!sim) return;
+  const now = performance.now();
+  if (sim.running) {
+    const end = sim.data.time + Math.min(.05, (now - sim.last) / 1000);   // real time, but never more than 50 ms per frame
+    for (let k = 0; k < 2000 && sim.data.time < end; k++) mjLib.mj_step(sim.model, sim.data);
+  }
+  sim.last = now;
+  const xp = sim.data.xpos, xq = sim.data.xquat;
+  worldRoot.traverse(g => {                              // parents are visited before their children
+    const id = g.userData.bodyId; if (!id || id >= sim.model.nbody) return;
+    simM.compose(new THREE.Vector3(xp[3 * id], xp[3 * id + 1], xp[3 * id + 2]), new THREE.Quaternion(xq[4 * id + 1], xq[4 * id + 2], xq[4 * id + 3], xq[4 * id]), ONE);
+    g.parent.updateMatrixWorld(); simInv.copy(g.parent.matrixWorld).invert();
+    simM.premultiply(simInv).decompose(g.position, g.quaternion, g.scale);
+  });
+  requestAnimationFrame(simTick);
+}
+$('#bPlay').onclick = playSim;
+$('#bReset').onclick = stopSim;
 
 // =====================================================================  toolbar & keys
 function setMode(m) { tc.setMode(m); $('#bMove').classList.toggle('on', m === 'translate'); $('#bRot').classList.toggle('on', m === 'rotate'); }
