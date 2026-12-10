@@ -68,7 +68,7 @@ export function prepareUrdf(text, paths) {
 // MJCF fragments for the worldbody. The robot stands at the origin, facing +x. Orientations are quaternions
 // so the robot's compiler settings (angle units) don't matter.
 const FLOOR = `<light name="sun" type="directional" pos="0 0 5" dir="-0.3 0.2 -1" diffuse="0.8 0.8 0.8"/>
-<geom name="floor" type="plane" size="0 0 0.05" rgba="0.86 0.87 0.88 1"/>`;
+<geom name="floor" type="plane" size="0 0 0.05" rgba="0.08 0.13 0.26 1"/>`;
 const wall = (n, x, y, sx, sy) => `<geom name="${n}" type="box" pos="${x} ${y} 0.5" size="${sx} ${sy} 0.5" rgba="0.72 0.74 0.77 1"/>`;
 const free = (n, pos, geom) => `<body name="${n}" pos="${pos}"><freejoint/>${geom}</body>`;
 export const WORLDS = {

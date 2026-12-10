@@ -26,13 +26,22 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 view.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xeef1f5);
+scene.background = new THREE.Color(0x0b1631);   // navy
 const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 200);
 camera.up.set(0, 0, 1);
 camera.position.set(1.6, -1.6, 1.2);
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.target.set(0, 0, 0.3);
 orbit.enableDamping = true;
+orbit.zoomToCursor = true;                      // scroll zooms toward the mouse, so you can get close to any part
+orbit.minDistance = 0.05;
+orbit.maxDistance = 40;
+// Zoom buttons: move the camera toward or away from the point it looks at.
+function zoom(f) {
+  const off = camera.position.clone().sub(orbit.target);
+  off.setLength(THREE.MathUtils.clamp(off.length() * f, orbit.minDistance, orbit.maxDistance));
+  camera.position.copy(orbit.target).add(off);
+}
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3ad, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);
 sun.position.set(-3, 2, 6);
@@ -100,7 +109,7 @@ function buildMeshes(m) {
     root.add(mesh);
     meshes.push([g, mesh]);
     if (m.geom_type[g] === 0) {
-      const grid = new THREE.GridHelper(30, 60, 0xb8bec6, 0xcfd4da);
+      const grid = new THREE.GridHelper(30, 60, 0x4a5f96, 0x2c4073);
       grid.rotation.x = Math.PI / 2;
       grid.position.z = 0.001;
       mesh.add(grid);
@@ -320,6 +329,8 @@ function showRobot() {
   for (const el of document.querySelectorAll('.needs-robot')) el.disabled = false;
 }
 
+const icon = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
+const ICON_PLAY = icon('<path d="M7 4.5v15l13-7.5z"/>'), ICON_PAUSE = icon('<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>');
 const UNIT = { angle: ['°', 180 / Math.PI], position: [' m', 1], speed: [' rad/s', 1] };
 function renderJoints() {
   const box = $('#joints');
@@ -345,7 +356,11 @@ function centerJoints() {
 
 function updateBar() {
   $('#time').textContent = sim ? sim.data.time.toFixed(2) + ' s' : '';
-  $('#bPlay').textContent = running ? 'Pause' : 'Play';
+  const b = $('#bPlay');
+  if (b.dataset.running !== String(running)) {   // only on change: updateBar runs every frame
+    b.dataset.running = running;
+    b.innerHTML = (running ? ICON_PAUSE : ICON_PLAY) + (running ? 'Pause' : 'Play');
+  }
   $('#bPlay').setAttribute('aria-pressed', String(!running));
 }
 
@@ -377,6 +392,8 @@ $('#bPlay').onclick = () => { running = !running; updateBar(); };
 $('#bReset').onclick = () => { if (sim) { reset(); if (!fixed) frameRobot(); running = true; hideError(); updateBar(); } };
 $('#bCenter').onclick = centerJoints;
 $('#bFrame').onclick = () => sim && frameRobot();
+$('#bZoomIn').onclick = () => zoom(0.75);
+$('#bZoomOut').onclick = () => zoom(1 / 0.75);
 $('#bDownload').onclick = () => {
   if (!sim) return;
   const out = { 'scene.xml': new TextEncoder().encode(sim.xml) };
@@ -397,3 +414,4 @@ addEventListener('drop', async e => {
   document.body.classList.remove('dragging');
   try { await addFiles(await dropped(e.dataTransfer)); } catch (err) { showError(friendly(err)); }
 });
+updateBar();
