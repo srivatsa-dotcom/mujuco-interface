@@ -6,7 +6,7 @@ import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 // xmldom only warns on broken XML; treat every message as an error, like a browser would
 globalThis.DOMParser = class { constructor(o = {}) { this.o = o; } parseFromString(s, t) { const h = this.o.errorHandler || (() => {}); return new DOMParser({ errorHandler: { warning: h, error: h, fatalError: h } }).parseFromString(s, t); } };
 globalThis.XMLSerializer = XMLSerializer;
-const { findFile, prepareUrdf, buildScene, WORLDS, meshFormat } = await import('../js/robot.js');
+const { findFile, prepareUrdf, prepareWorld, buildScene, WORLDS, meshFormat } = await import('../js/robot.js');
 const read = f => readFileSync(new URL(`../examples/${f}`, import.meta.url), 'utf8');
 
 test('findFile matches package:// paths by their longest ending', () => {
@@ -45,6 +45,23 @@ test('prepareUrdf refuses xacro and non-URDF files with a clear message', () => 
   assert.throws(() => prepareUrdf('<robot><link></robot>', []), /not valid XML/);
 });
 
+test('prepareWorld turns degrees into radians and renames the files it uses', () => {
+  const w = prepareWorld(`<mujoco><compiler meshdir="meshes"/><asset><mesh name="m" file="rock.stl"/></asset>
+    <worldbody><geom type="box" size="1 1 1" euler="0 90 0"/><body><joint range="-90 90"/><joint type="slide" range="-1 1"/></body></worldbody></mujoco>`, ['w/meshes/rock.stl']);
+  assert.deepEqual(w.files, [{ file: 'w/meshes/rock.stl', as: 'world0_rock.stl' }]);
+  assert.match(w.xml, /file="world0_rock.stl"/);
+  assert.match(w.xml, /euler="0 1.5707963267948966 0"/);
+  assert.match(w.xml, /range="-1.5707963267948966 1.5707963267948966"/);
+  assert.match(w.xml, /range="-1 1"/);
+  assert.doesNotMatch(prepareWorld('<mujoco><compiler angle="radian"/><worldbody><geom size="1" euler="0 1 0"/></worldbody></mujoco>', []).xml, /0\.01745/);
+});
+
+test('prepareWorld explains what is wrong with a bad world file', () => {
+  assert.throws(() => prepareWorld('<robot/>', []), /must be a MuJoCo .xml file/);
+  assert.throws(() => prepareWorld('<mujoco/>', []), /no <worldbody>/);
+  assert.throws(() => prepareWorld('<mujoco><asset><mesh file="gone.stl"/></asset><worldbody/></mujoco>', []), /gone.stl, which was not uploaded/);
+});
+
 // The whole pipeline through real MuJoCo: URDF -> MJCF -> scene in each world -> simulate.
 const mj = await (await import('@mujoco/mujoco')).default();
 function compile(urdfText, world, fixed) {
@@ -57,8 +74,9 @@ function compile(urdfText, world, fixed) {
   return { ...s, model: mj.MjModel.from_xml_path('/t/scene.xml') };
 }
 
-for (const [file, fixed] of [['arm.urdf', true], ['rover.urdf', false]]) for (const world of Object.keys(WORLDS)) {
-  test(`${file} runs in the ${world} world (${fixed ? 'fixed' : 'free'} base)`, () => {
+const custom = prepareWorld(read('custom_world.xml'), []);
+for (const [file, fixed] of [['arm.urdf', true], ['rover.urdf', false]]) for (const world of [...Object.keys(WORLDS), custom]) {
+  test(`${file} runs in the ${world.xml ? 'custom' : world} world (${fixed ? 'fixed' : 'free'} base)`, () => {
     const { model, controls } = compile(read(file), world, fixed), data = new mj.MjData(model);
     assert.equal(model.nu, controls.length);
     assert.ok(controls.length >= 4);

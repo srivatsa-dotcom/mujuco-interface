@@ -1,0 +1,34 @@
+<!-- An example custom world: a small warehouse corner. Upload it with the "Custom" world card,
+     or copy it and change it. Any MuJoCo <worldbody> content works; the robot stands at the origin. -->
+<mujoco model="warehouse">
+  <option gravity="0 0 -9.81"/>
+  <default>
+    <geom rgba="0.72 0.6 0.45 1"/>
+    <default class="shelf">
+      <geom type="box" rgba="0.3 0.35 0.45 1"/>
+    </default>
+  </default>
+  <asset>
+    <material name="crate" rgba="0.76 0.6 0.42 1"/>
+  </asset>
+  <worldbody>
+    <light name="lamp" pos="0 0 4" dir="0 0 -1" diffuse="0.9 0.9 0.9"/>
+    <geom name="floor" type="plane" size="0 0 0.05" rgba="0.08 0.13 0.26 1"/>
+    <body name="shelf" pos="0 1.2 0">
+      <geom class="shelf" pos="-0.6 0 0.6" size="0.03 0.25 0.6"/>
+      <geom class="shelf" pos="0.6 0 0.6" size="0.03 0.25 0.6"/>
+      <geom class="shelf" pos="0 0 0.4" size="0.6 0.25 0.015"/>
+      <geom class="shelf" pos="0 0 0.8" size="0.6 0.25 0.015"/>
+    </body>
+    <!-- angles are in degrees, as in any MuJoCo file without <compiler angle="radian"/> -->
+    <geom name="ramp" type="box" pos="-1.5 -0.5 0.1" euler="0 -8 30" size="0.8 0.4 0.02"/>
+    <body name="crate" pos="0.7 -0.6 0.15">
+      <freejoint/>
+      <geom type="box" size="0.15 0.15 0.15" material="crate" mass="2"/>
+    </body>
+    <body name="barrel" pos="-0.6 -0.9 0.3">
+      <freejoint/>
+      <geom type="cylinder" size="0.15 0.3" rgba="0.2 0.45 0.75 1" mass="3"/>
+    </body>
+  </worldbody>
+</mujoco>

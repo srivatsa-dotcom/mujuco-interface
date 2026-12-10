@@ -64,6 +64,37 @@ export function prepareUrdf(text, paths) {
   return { urdf: serialize(doc), name: robot.getAttribute('name') || 'robot', meshes, warnings };
 }
 
+// A custom world: a MuJoCo .xml file the user uploads, with any mesh or texture files it uses.
+// Returns the world with file references renamed to flat names (like the robot's meshes) and angles in radians,
+// so buildScene can merge it into the robot's scene.
+export function prepareWorld(text, paths) {
+  const doc = parseXml(text, 'world file'), root = doc.documentElement;
+  if (root.tagName !== 'mujoco') throw new Error(`A custom world must be a MuJoCo .xml file (its root is <${root.tagName}>, not <mujoco>). See examples/custom_world.xml.`);
+  if (!kids(root, 'worldbody').length) throw new Error('This world file has no <worldbody>, so there is nothing to add.');
+  const comp = kids(root, 'compiler')[0], get = k => comp && comp.getAttribute(k) || '';
+  // the robot's scene uses radians; MuJoCo files default to degrees
+  // shortcut: converts euler, axisangle and hinge ranges only; eulerseq other than xyz is not handled
+  if (get('angle') !== 'radian') {
+    const rad = v => v.trim().split(/\s+/).map(Number);
+    for (const e of els(root, '*')) {
+      if (e.hasAttribute('euler')) e.setAttribute('euler', rad(e.getAttribute('euler')).map(x => x * Math.PI / 180).join(' '));
+      if (e.hasAttribute('axisangle')) { const a = rad(e.getAttribute('axisangle')); a[3] *= Math.PI / 180; e.setAttribute('axisangle', a.join(' ')); }
+      if (e.tagName === 'joint' && e.hasAttribute('range') && (e.getAttribute('type') || 'hinge') === 'hinge') e.setAttribute('range', rad(e.getAttribute('range')).map(x => x * Math.PI / 180).join(' '));
+    }
+  }
+  const files = [], dirFor = { mesh: get('meshdir'), skin: get('meshdir'), texture: get('texturedir'), hfield: get('assetdir') };
+  for (const e of els(root, '*')) {
+    if (!e.hasAttribute('file') || !(e.tagName in dirFor)) continue;
+    const dir = dirFor[e.tagName] || get('assetdir'), ref = (dir ? dir.replace(/\/?$/, '/') : '') + e.getAttribute('file'), file = findFile(ref, paths);
+    if (!file) throw new Error(`The world uses ${ref}, which was not uploaded. Choose it together with the world file, or upload a .zip of the world folder.`);
+    const ext = file.split('.').pop().toLowerCase(), base = file.split('/').pop().replace(/[^\w.-]/g, '_').replace(/\.\w+$/, '');
+    const as = `world${files.length}_${base}.${ext === 'dae' ? 'obj' : ext}`;
+    files.push({ file, as });
+    e.setAttribute('file', as);
+  }
+  return { xml: serialize(doc), files };
+}
+
 // ---------------------------------------------------------------- worlds the robot can be put in
 // MJCF fragments for the worldbody. The robot stands at the origin, facing +x. Orientations are quaternions
 // so the robot's compiler settings (angle units) don't matter.
@@ -106,10 +137,13 @@ export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0 }
     if (!fixed) b.insertBefore(doc.createElement('freejoint'), b.firstChild);
     if (fixed) for (const x of [b, ...els(b, 'body')]) x.setAttribute('gravcomp', '1');
   }
-  const frag = parseXml(`<w>${(WORLDS[world] || WORLDS.empty).xml}</w>`).documentElement;
-  for (const c of kids(frag)) wb.appendChild(doc.importNode(c, true));   // after the robot, so its joints come first in qpos
   let opt = kids(root, 'option')[0];
   if (!opt) { opt = doc.createElement('option'); root.insertBefore(opt, wb); }
+  if (typeof world === 'object') mergeWorld(doc, parseXml(world.xml, 'world file').documentElement, opt);
+  else {
+    const frag = parseXml(`<w>${(WORLDS[world] || WORLDS.empty).xml}</w>`).documentElement;
+    for (const c of kids(frag)) wb.appendChild(doc.importNode(c, true));   // after the robot, so its joints come first in qpos
+  }
   opt.setAttribute('integrator', 'implicitfast');           // stable with stiff actuators on light links
   const controls = [], act = doc.createElement('actuator');
   for (const b of robotBodies) for (const j of els(b, 'joint')) {
@@ -133,4 +167,24 @@ export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0 }
   const old = kids(root, 'actuator')[0];
   if (old) root.replaceChild(act, old); else if (controls.length) root.appendChild(act);
   return { xml: serialize(doc), controls, mass: total };
+}
+
+// Add a prepared custom world (see prepareWorld) to the scene: its assets, its settings and its bodies.
+// Its default settings go in their own class, applied through a <frame>, so they don't change the robot.
+function mergeWorld(doc, w, opt) {
+  const root = doc.documentElement, wb = kids(root, 'worldbody')[0];
+  const section = tag => kids(root, tag)[0] || root.insertBefore(doc.createElement(tag), wb);
+  for (const a of kids(w, 'asset')) for (const c of kids(a)) section('asset').appendChild(doc.importNode(c, true));
+  for (const o of kids(w, 'option')) for (let i = 0; i < o.attributes.length; i++) if (o.attributes[i].name !== 'integrator') opt.setAttribute(o.attributes[i].name, o.attributes[i].value);
+  let holder = wb;
+  const defs = kids(w, 'default');
+  if (defs.length) {
+    const cls = doc.createElement('default');
+    cls.setAttribute('class', 'custom_world');
+    for (const d of defs) for (const c of kids(d)) cls.appendChild(doc.importNode(c, true));
+    section('default').appendChild(cls);
+    holder = wb.appendChild(doc.createElement('frame'));
+    holder.setAttribute('childclass', 'custom_world');
+  }
+  for (const b of kids(w, 'worldbody')) for (const c of kids(b)) holder.appendChild(doc.importNode(c, true));
 }

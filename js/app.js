@@ -5,7 +5,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { unzipSync, zipSync } from 'fflate';
-import { prepareUrdf, buildScene, meshFormat, WORLDS } from './robot.js';
+import { prepareUrdf, prepareWorld, buildScene, meshFormat, WORLDS } from './robot.js';
 
 const MUJOCO_URL = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.1.0/mujoco.js';
 const $ = s => document.querySelector(s);
@@ -16,7 +16,8 @@ mjReady.catch(() => {});
 let files = new Map();        // path -> File | Uint8Array, everything the user uploaded
 let robot = null;             // { name, dir, robotXml, lift, warnings, links, joints }
 let sim = null;               // { model, data, controls, meshes, nRobotBodies }
-let running = true, world = 'empty', fixed = true, runId = 0;
+let running = true, world = 'empty', fixed = true, runId = 0;   // world: a WORLDS key, or the custom world object
+let customWorld = null;        // { name, xml, files, bytes } from the world file the user chose
 
 // ------------------------------------------------------------------ 3D view (z is up, like MuJoCo)
 const view = $('#view');
@@ -170,7 +171,7 @@ renderer.setAnimationLoop(now => {
 
 // ------------------------------------------------------------------ reading the uploaded files
 const isUrdf = p => /\.urdf$/i.test(p);
-async function addFiles(list) {
+async function expand(list) {
   const next = new Map();
   for (const [path, f] of list) {
     if (/\.zip$/i.test(path)) {
@@ -178,7 +179,12 @@ async function addFiles(list) {
       for (const [p, bytes] of Object.entries(z)) if (!p.endsWith('/') && !p.startsWith('__MACOSX/')) next.set(p, bytes);
     } else next.set(path, f);
   }
+  return next;
+}
+async function addFiles(list) {
+  const next = await expand(list);
   const urdfs = [...next.keys()].filter(isUrdf);
+  if (!urdfs.length && [...next.keys()].some(p => /\.xml$/i.test(p))) return pickWorld(list);   // a world file was dropped
   if (!urdfs.length) {
     const xacro = [...next.keys()].find(p => /\.xacro$/i.test(p));
     return showError(xacro ? `${xacro} is a xacro file. Turn it into a URDF first: xacro ${xacro.split('/').pop()} > robot.urdf` : 'No .urdf file found. Choose a .urdf file, the robot\'s folder, or a .zip of it.');
@@ -288,6 +294,7 @@ function lowestPoint(mj, m) {
 async function buildSim() {
   if (!robot) return;
   const mj = await mjReady;
+  if (typeof world === 'object') for (const [as, b] of Object.entries(world.bytes)) mj.FS.writeFile(`${robot.dir}/${as}`, b);
   const s = buildScene(robot.robotXml, { world, fixed, lift: robot.lift });
   mj.FS.writeFile(robot.dir + '/scene.xml', s.xml);
   const model = compile(mj, robot.dir + '/scene.xml', 'scene');
@@ -371,8 +378,50 @@ function setFixed(v) {
 
 // ------------------------------------------------------------------ wiring
 $('#worlds').innerHTML = Object.entries(WORLDS).map(([k, w], i) =>
-  `<label class="world"><input type="radio" name="world" value="${k}" ${i ? '' : 'checked'}><span class="thumb t-${k}"></span><span>${w.label}</span></label>`).join('');
-$('#worlds').onchange = e => { world = e.target.value; if (robot) buildSim().catch(err => showError(friendly(err))); };
+  `<label class="world"><input type="radio" name="world" value="${k}" ${i ? '' : 'checked'}><span class="thumb t-${k}"></span><span>${w.label}</span></label>`).join('') +
+  `<label class="world custom"><input type="radio" name="world" value="custom"><span class="thumb t-custom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></span><span>Custom world<small>Your own MuJoCo .xml world</small></span></label>`;
+const worldKey = () => typeof world === 'object' ? 'custom' : world;
+function showWorld() {
+  for (const r of document.querySelectorAll('[name=world]')) r.checked = r.value === worldKey();
+  $('#customInfo').hidden = !customWorld;
+  $('#customName').textContent = customWorld ? customWorld.name : '';
+}
+// Switch worlds; if the new one doesn't load, go back to the one before.
+async function setWorld(next) {
+  const prev = world;
+  world = next;
+  try { if (robot) await buildSim(); } catch (e) { world = prev; showError(friendly(e)); }
+  showWorld();
+  return world === next;
+}
+// Read a world file (or a folder/zip with one) and switch to it.
+async function pickWorld(list) {
+  const all = await expand(list), xmls = [...all.keys()].filter(p => /\.xml$/i.test(p));
+  if (!xmls.length) return showError('No .xml world file found. Choose a MuJoCo .xml file and its meshes, or a .zip of the world folder.');
+  let path = xmls[0], text = '';
+  for (const p of xmls) { text = new TextDecoder().decode(await bytesOf(all.get(p))); path = p; if (/<worldbody/.test(text)) break; }
+  const w = prepareWorld(text, [...all.keys()]);
+  w.name = path.split('/').pop();
+  w.bytes = {};
+  for (const f of w.files) {
+    let b = await bytesOf(all.get(f.file));
+    if (meshFormat(f.file, b) === 'convert') b = convertMesh(f.file, b);
+    w.bytes[f.as] = b;
+  }
+  hideError();
+  if (await setWorld(w)) { customWorld = w; showWorld(); }   // keep the last world that worked
+}
+$('#worlds').onchange = e => {
+  if (e.target.value !== 'custom') return setWorld(e.target.value);
+  if (customWorld) setWorld(customWorld); else $('#worldInput').click();
+};
+$('#worldInput').onchange = e => {
+  const l = Array.from(e.target.files, f => [f.webkitRelativePath || f.name, f]);
+  e.target.value = '';
+  if (l.length) pickWorld(l).catch(err => { showError(friendly(err)); showWorld(); });
+};
+$('#worldInput').oncancel = showWorld;              // closed the file chooser: keep the world that was selected
+$('#bWorldFile').onclick = () => $('#worldInput').click();
 $('#base').onchange = e => { fixed = e.target.value === 'fixed'; if (robot) buildSim().catch(err => showError(friendly(err))); };
 
 const pickFiles = input => { const l = Array.from(input.files, f => [f.webkitRelativePath || f.name, f]); input.value = ''; if (l.length) addFiles(l).catch(e => showError(friendly(e))); };
@@ -397,8 +446,8 @@ $('#bZoomOut').onclick = () => zoom(1 / 0.75);
 $('#bDownload').onclick = () => {
   if (!sim) return;
   const out = { 'scene.xml': new TextEncoder().encode(sim.xml) };
-  for (const f of sim.mj.FS.readdir(robot.dir)) if (/^mesh\d+_/.test(f)) out[f] = sim.mj.FS.readFile(`${robot.dir}/${f}`);
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([zipSync(out)], { type: 'application/zip' })), download: `${robot.name}_${world}.zip` });
+  for (const f of sim.mj.FS.readdir(robot.dir)) if (/^(mesh|world)\d+_/.test(f)) out[f] = sim.mj.FS.readFile(`${robot.dir}/${f}`);
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([zipSync(out)], { type: 'application/zip' })), download: `${robot.name}_${worldKey()}.zip` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };

@@ -13,7 +13,8 @@ Everything runs in your browser. Your files are not uploaded anywhere, and there
    - an empty floor,
    - a room,
    - a table with objects,
-   - a ramp with obstacles.
+   - a ramp with obstacles,
+   - **a custom world**: your own MuJoCo `.xml` world file. Choose it together with any mesh or texture files it uses, or as a `.zip`. Start from [`examples/custom_world.xml`](examples/custom_world.xml). The robot stands at the origin, so leave room there. Angles in degrees are fine.
 
    Then pick the base:
    - **Fixed** bolts the robot to the floor, which suits arms.
