@@ -2,7 +2,7 @@
 
 Open a Gazebo world (`.world` / `.sdf`) or a MuJoCo scene (MJCF `.xml`) in your browser, edit it visually, and save it back in the same format. You can also convert between the two formats and run MuJoCo physics right in the page. MuJoCo has no scene editor of its own; this one fills that gap.
 
-**Open it: https://srivatsa-dotcom.github.io/world-editor/**
+**Open it: https://srivatsa-dotcom.github.io/mujuco-interface/**
 
 Everything runs in your browser. Nothing is uploaded, and there is nothing to install.
 
@@ -23,7 +23,7 @@ Everything runs in your browser. Nothing is uploaded, and there is nothing to in
 
 ## Quick start
 
-1. Open https://srivatsa-dotcom.github.io/world-editor/ in Chrome or Edge. Other browsers work too, but download a copy instead of saving in place.
+1. Open https://srivatsa-dotcom.github.io/mujuco-interface/ in Chrome or Edge. Other browsers work too, but download a copy instead of saving in place.
 2. Drop a `.world`, `.sdf` or MuJoCo `.xml` file on the page, or pick a template.
 3. Click an object to move it or change it. With **Live save** on, each edit is written to the file. Otherwise press **Save** or **Download**.
 4. In a MuJoCo scene, press **Play**.
