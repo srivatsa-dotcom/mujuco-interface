@@ -1,0 +1,15 @@
+<mujoco model="empty_room">
+  <option timestep="0.002"/>
+  <asset>
+    <material name="wall" rgba="0.6 0.6 0.62 1"/>
+  </asset>
+  <worldbody>
+    <light name="sun" type="directional" pos="0 0 10" dir="-0.5 0.1 -0.9" diffuse="0.8 0.8 0.8"/>
+    <geom name="floor" type="plane" size="0 0 0.1" rgba="0.8 0.8 0.8 1"/>
+    <!-- a 6 m x 4 m room, walls 2.5 m high and 0.15 m thick (sizes are half-lengths in MJCF) -->
+    <geom name="north" type="box" size="3.075 0.075 1.25" pos="0 2 1.25" material="wall"/>
+    <geom name="south" type="box" size="3.075 0.075 1.25" pos="0 -2 1.25" material="wall"/>
+    <geom name="east" type="box" size="2.075 0.075 1.25" pos="3 0 1.25" euler="0 0 90" material="wall"/>
+    <geom name="west" type="box" size="2.075 0.075 1.25" pos="-3 0 1.25" euler="0 0 90" material="wall"/>
+  </worldbody>
+</mujoco>

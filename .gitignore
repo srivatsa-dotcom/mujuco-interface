@@ -1,3 +1,4 @@
 *.bak
 __pycache__/
 .sdfedit_*.tmp
+node_modules/

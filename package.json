@@ -1,0 +1,12 @@
+{
+  "name": "world-editor",
+  "private": true,
+  "type": "module",
+  "description": "Gazebo + MuJoCo world editor. The site itself needs no build or install; this file is only for the tests.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@xmldom/xmldom": "^0.8.10"
+  }
+}
