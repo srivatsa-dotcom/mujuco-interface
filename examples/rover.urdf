@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- A four-wheel rover made of simple shapes. Use "Free base" and drive the wheels with the speed sliders. -->
+<robot name="simple_rover">
+  <material name="body"><color rgba="0.2 0.45 0.8 1"/></material>
+  <material name="tyre"><color rgba="0.12 0.12 0.12 1"/></material>
+  <link name="chassis">
+    <inertial><mass value="4"/><inertia ixx="0.03" iyy="0.06" izz="0.08" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><geometry><box size="0.5 0.3 0.1"/></geometry><material name="body"/></visual>
+    <collision><geometry><box size="0.5 0.3 0.1"/></geometry></collision>
+  </link>
+  <link name="wheel_fl"><inertial><mass value="0.3"/><inertia ixx="0.0006" iyy="0.0006" izz="0.0006" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry><material name="tyre"/></visual>
+    <collision><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry></collision></link>
+  <link name="wheel_fr"><inertial><mass value="0.3"/><inertia ixx="0.0006" iyy="0.0006" izz="0.0006" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry><material name="tyre"/></visual>
+    <collision><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry></collision></link>
+  <link name="wheel_rl"><inertial><mass value="0.3"/><inertia ixx="0.0006" iyy="0.0006" izz="0.0006" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry><material name="tyre"/></visual>
+    <collision><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry></collision></link>
+  <link name="wheel_rr"><inertial><mass value="0.3"/><inertia ixx="0.0006" iyy="0.0006" izz="0.0006" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry><material name="tyre"/></visual>
+    <collision><origin rpy="1.5708 0 0"/><geometry><cylinder radius="0.08" length="0.05"/></geometry></collision></link>
+  <joint name="wheel_fl_joint" type="continuous"><parent link="chassis"/><child link="wheel_fl"/><origin xyz="0.17 0.18 -0.03"/><axis xyz="0 1 0"/></joint>
+  <joint name="wheel_fr_joint" type="continuous"><parent link="chassis"/><child link="wheel_fr"/><origin xyz="0.17 -0.18 -0.03"/><axis xyz="0 1 0"/></joint>
+  <joint name="wheel_rl_joint" type="continuous"><parent link="chassis"/><child link="wheel_rl"/><origin xyz="-0.17 0.18 -0.03"/><axis xyz="0 1 0"/></joint>
+  <joint name="wheel_rr_joint" type="continuous"><parent link="chassis"/><child link="wheel_rr"/><origin xyz="-0.17 -0.18 -0.03"/><axis xyz="0 1 0"/></joint>
+</robot>

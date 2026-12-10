@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in the editor or a conversion doesn't work
+about: A robot doesn't load, look right or simulate correctly
 labels: bug
 ---
 
@@ -12,6 +12,6 @@ labels: bug
 1.
 2.
 
-**File**: attach the `.world` / `.sdf` / `.xml` (or a small one that shows the problem).
+**Robot**: attach the `.urdf` (and meshes, as a .zip) or link to it, plus the world and base you chose.
 
 **Browser and OS**:

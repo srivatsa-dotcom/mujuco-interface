@@ -2,9 +2,172 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>World Editor · Gazebo + MuJoCo</title>
-<meta http-equiv="refresh" content="0; url=gazebo_world_editor.html">
-<script>location.replace('gazebo_world_editor.html' + location.search + location.hash);</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URDF to MuJoCo</title>
+<meta name="description" content="Upload a URDF robot, put it in a world and simulate it with MuJoCo, all in your browser.">
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --line: #e3e6ea; --text: #1d2228; --muted: #667080;
+  --accent: #2563eb; --accent-soft: #e8efff; --danger: #b42318; --danger-soft: #fef3f2;
+  --r: 10px; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text);
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 340px 1fr; background: var(--bg); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; }
+header { padding: 20px 20px 16px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+section { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+h2 button { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.muted { color: var(--muted); font-size: 13px; margin: 0; }
+
+.drop { border: 1.5px dashed #c5cbd3; border-radius: var(--r); padding: 20px 16px; text-align: center; }
+body.dragging .drop, body.dragging #empty { border-color: var(--accent); background: var(--accent-soft); }
+.drop strong { display: block; margin-bottom: 4px; }
+.drop .row { display: flex; gap: 8px; justify-content: center; margin: 14px 0 12px; }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; font-weight: 500; }
+.btn:hover:not(:disabled) { border-color: #c5cbd3; background: #f9fafb; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #1d4fd8; }
+.btn:disabled { opacity: .5; cursor: default; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 500; }
+.link:hover:not(:disabled) { text-decoration: underline; }
+.link:disabled { color: var(--muted); opacity: .6; cursor: default; }
+.samples { font-size: 13px; color: var(--muted); }
+input[type=file] { display: none; }
+
+.card { display: flex; align-items: center; gap: 12px; }
+.card .icon { width: 40px; height: 40px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.card div { min-width: 0; flex: 1; }
+.card strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick { margin-top: 12px; display: block; font-size: 13px; color: var(--muted); }
+.pick select { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+details { margin-top: 12px; font-size: 13px; background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: 8px 10px; }
+details summary { cursor: pointer; font-weight: 500; color: #93370d; }
+details ul { margin: 6px 0 0; padding-left: 18px; color: #5c3a0b; }
+.error { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-size: 13px; border: 1px solid #fecdca; }
+
+.worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.world { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 6px; font-size: 13px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.world input { position: absolute; opacity: 0; }
+.world:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.world:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thumb { height: 52px; border-radius: 5px; background: linear-gradient(#e6eaef 55%, #d3d8de 55%); position: relative; overflow: hidden; }
+.thumb::before, .thumb::after { content: ""; position: absolute; }
+.t-room::before { inset: 8px 10px 23px; border: 4px solid #b6bcc4; border-bottom: 0; }
+.t-table::before { left: 30%; right: 30%; top: 22px; height: 5px; background: #9e7752; }
+.t-table::after { left: 42%; top: 14px; width: 8px; height: 8px; background: #e3452f; border-radius: 2px; box-shadow: 14px 1px 0 -1px #3366d9; }
+.t-obstacles::before { left: 12%; bottom: 10px; width: 50%; height: 4px; background: #d9993f; transform: rotate(-12deg); transform-origin: left; }
+.t-obstacles::after { right: 16%; bottom: 14px; width: 12px; height: 12px; border-radius: 50%; background: #e3452f; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; padding: 3px; margin-top: 14px; background: var(--bg); }
+.seg label { text-align: center; padding: 5px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.seg input { position: absolute; opacity: 0; }
+.seg label:has(input:checked) { background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.12); font-weight: 500; }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+
+.joints { display: flex; flex-direction: column; gap: 12px; }
+.joint { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
+.joint .jname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.joint output { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.joint input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
+section.grow { flex: 1; }
+
+main { position: relative; min-width: 0; }
+#view { position: absolute; inset: 0; }
+#view canvas { display: block; }
+.bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; background: rgba(255,255,255,.94); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 4px 16px rgba(16,24,40,.08); }
+.bar .btn { padding: 6px 12px; }
+#time { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.sep { width: 1px; height: 22px; background: var(--line); }
+#empty { position: absolute; inset: 24px; border: 1.5px dashed transparent; border-radius: 16px; display: grid; place-content: center; text-align: center; pointer-events: none; }
+#empty strong { font-size: 18px; display: block; }
+#empty p { color: var(--muted); margin: 4px 0 0; }
+#busy { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 10px; display: flex; gap: 8px; align-items: center; font-size: 13px; box-shadow: 0 4px 16px rgba(16,24,40,.08); }
+#busy i { width: 14px; height: 14px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #busy i { animation-duration: 2.5s; } }
+[hidden] { display: none !important; }
+footer { padding: 14px 20px; font-size: 12px; color: var(--muted); }
+footer a { color: inherit; }
+
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; overflow: auto; height: auto; }
+  main { grid-row: 1; height: 55vh; }
+  aside { border-right: 0; }
+}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","fflate":"https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js"}}</script>
 </head>
-<body><a href="gazebo_world_editor.html">Open the World Editor</a></body>
+<body>
+<aside>
+  <header>
+    <h1>URDF to MuJoCo</h1>
+    <p>Upload a robot, choose a world, and simulate it in your browser.</p>
+  </header>
+
+  <section>
+    <h2>1 · Robot</h2>
+    <div class="drop" id="drop">
+      <strong>Drop your robot here</strong>
+      <p class="muted">A .urdf file, its folder with the meshes, or a .zip</p>
+      <div class="row">
+        <button class="btn primary" onclick="fileInput.click()">Choose files</button>
+        <button class="btn" onclick="folderInput.click()">Choose folder</button>
+      </div>
+      <div class="samples">No robot handy? Try the <button class="link" data-sample="arm.urdf">arm</button> or the <button class="link" data-sample="rover.urdf">rover</button>.</div>
+      <input type="file" id="fileInput" multiple accept=".urdf,.zip,.stl,.obj,.dae,.xml">
+      <input type="file" id="folderInput" webkitdirectory>
+    </div>
+    <div id="robotCard" hidden>
+      <div class="card">
+        <span class="icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="8" width="14" height="10" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01"/></svg></span>
+        <div><strong id="robotName"></strong><span class="muted" id="robotStats"></span></div>
+        <button class="btn" id="bChange">Change</button>
+      </div>
+      <label class="pick" hidden>URDF file to use<select id="urdfPick"></select></label>
+      <details id="warnings" hidden><summary></summary><ul></ul></details>
+    </div>
+    <div class="error" id="error" role="alert" hidden></div>
+  </section>
+
+  <section>
+    <h2>2 · World</h2>
+    <div class="worlds" id="worlds" role="radiogroup" aria-label="World"></div>
+    <div class="seg" id="base" role="radiogroup" aria-label="Robot base">
+      <label><input type="radio" name="base" value="fixed" checked>Fixed base</label>
+      <label><input type="radio" name="base" value="free">Free base</label>
+    </div>
+    <p class="hint">Fixed bolts the robot to the floor, like an arm. Free lets it fall, roll and drive.</p>
+  </section>
+
+  <section class="grow">
+    <h2>3 · Joints <button class="link needs-robot" id="bCenter" disabled>Center all</button></h2>
+    <div class="joints" id="joints"><p class="muted">Load a robot to move its joints.</p></div>
+  </section>
+
+  <footer>Physics by <a href="https://mujoco.org" target="_blank" rel="noopener">MuJoCo</a>. Your files stay on your computer. <a href="https://github.com/srivatsa-dotcom/mujuco-interface" target="_blank" rel="noopener">Source</a></footer>
+</aside>
+
+<main>
+  <div id="view"></div>
+  <div id="empty"><div><strong>Upload a URDF to start</strong><p>Drop a file or folder anywhere on the page.</p></div></div>
+  <div id="busy" hidden role="status"><i></i><span></span></div>
+  <div class="bar">
+    <button class="btn needs-robot" id="bPlay" disabled aria-pressed="false">Pause</button>
+    <button class="btn needs-robot" id="bReset" disabled>Reset</button>
+    <span id="time"></span>
+    <span class="sep"></span>
+    <button class="btn needs-robot" id="bFrame" disabled>Focus robot</button>
+    <button class="btn needs-robot" id="bDownload" disabled title="scene.xml and meshes as a .zip, to open in MuJoCo on your computer">Download MJCF</button>
+  </div>
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
 </html>

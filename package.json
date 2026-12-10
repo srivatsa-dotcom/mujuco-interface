@@ -1,12 +1,13 @@
 {
-  "name": "world-editor",
+  "name": "mujuco-interface",
   "private": true,
   "type": "module",
-  "description": "Gazebo + MuJoCo world editor. The site itself needs no build or install; this file is only for the tests.",
+  "description": "Upload a URDF robot, put it in a world and simulate it with MuJoCo in the browser. The site needs no build or install; this file is only for the tests.",
   "scripts": {
     "test": "node --test"
   },
   "devDependencies": {
+    "@mujoco/mujoco": "4.1.0",
     "@xmldom/xmldom": "^0.8.10"
   }
 }
