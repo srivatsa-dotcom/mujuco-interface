@@ -18,6 +18,7 @@ from mjpipe.task import load_task  # noqa: E402
 from mjpipe.validate import run_mujoco, validate  # noqa: E402
 
 ZOO = os.path.join(ROOT, "zoo", "arm6_reach")
+SEMI = os.path.join(ROOT, "zoo", "semi_humanoid_reach")
 
 
 def test_runner_drives_the_robot_like_training():
@@ -56,14 +57,15 @@ def test_runner_holds_pose_when_disabled_or_stale():
         r.set_state(["shoulder_pan"], [0.0], [0.0], now=1.0)
 
 
-def test_validate_passes_when_gazebo_is_mujoco(tmp_path):
+@pytest.mark.parametrize("zoo", [ZOO, SEMI])
+def test_validate_passes_when_gazebo_is_mujoco(tmp_path, zoo):
     b = str(tmp_path / "bundle")
-    gen_gazebo(ZOO, b)
+    gen_gazebo(zoo, b)
     sched = json.load(open(os.path.join(b, "schedule.json")))
     sched["targets"] = sched["targets"][:3]
     json.dump(sched, open(os.path.join(b, "schedule.json"), "w"))
-    run = run_mujoco(ZOO, sched, json.load(open(os.path.join(ZOO, "policy.json")))["default_pose"])
+    run = run_mujoco(zoo, sched, json.load(open(os.path.join(zoo, "policy.json")))["default_pose"])
     json.dump(run, open(os.path.join(b, "gazebo_run.json"), "w"))
-    r = validate(ZOO, b)
+    r = validate(zoo, b)
     assert r["pass"] and r["ee_path_rms_diff_m"] < 1e-9 and r["gazebo"]["success_rate"] == 1.0
     assert "PASS" in open(os.path.join(b, "validate_report.md")).read()

@@ -102,7 +102,7 @@ def schedule(policy: dict, n: int = 8, segment_s: float = 3.0, seed: int = 7) ->
     """The fixed target sequence validation plays in MuJoCo and in Gazebo."""
     c = policy["commands"]["target"]
     rng = np.random.default_rng(seed)
-    targets = [(np.asarray(c["center"]) + rng.uniform(-1, 1, 3) * np.asarray(c["half_extent"])).tolist() for _ in range(n)]
+    targets = [(np.asarray(c["center"]) + rng.uniform(-1, 1, c["size"]) * np.asarray(c["half_extent"])).tolist() for _ in range(n)]
     return {"joints": policy["joints"], "rate_hz": policy["control_hz"], "segment_s": segment_s,
             "settle_target": c["default"], "targets": targets}
 
