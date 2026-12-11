@@ -77,11 +77,12 @@ class MjEnv(gym.Env):
             self.np_random, _ = gym.utils.seeding.np_random(seed)
         self._domain_randomize()
         mujoco.mj_resetData(self.model, self.data)
-        q0 = np.asarray(self.policy["default_pose"]) + self.np_random.uniform(-0.1, 0.1, len(self.qadr))
+        o = options or {}
+        q0 = np.asarray(o["q"]) if "q" in o else np.asarray(self.policy["default_pose"]) + self.np_random.uniform(-0.1, 0.1, len(self.qadr))
         self.data.qpos[self.qadr] = q0
         self.data.ctrl[:] = self.joint_target = q0
         mujoco.mj_forward(self.model, self.data)
-        self.target = (options or {}).get("target", self.sample_target())
+        self.target = np.asarray(o["target"]) if "target" in o else self.sample_target()
         self.last_action = np.zeros(len(self.qadr))
         self.pending = [self.last_action] * self.latency
         self.steps = 0

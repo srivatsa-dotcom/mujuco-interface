@@ -8,11 +8,14 @@ version = "0.1.0"
 description = "URDF -> MuJoCo training -> policy.onnx + policy.json -> ROS 2 / Gazebo. CPU only."
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
-dependencies = ["mujoco>=3.2", "numpy", "pyyaml", "gymnasium>=1.0"]
+# The core (obs.py, kinematics.py, the generators) needs only numpy, so the ROS 2 node can use it on the robot.
+dependencies = ["numpy", "pyyaml"]
 
 [project.optional-dependencies]
+sim = ["mujoco>=3.2", "gymnasium>=1.0"]
 # Install the CPU build of torch first: pip install torch --index-url https://download.pytorch.org/whl/cpu
-train = ["torch", "stable-baselines3>=2.3", "onnx", "onnxruntime"]
+train = ["mjpipe[sim]", "torch", "stable-baselines3>=2.3", "onnx", "onnxruntime"]
+ros = ["onnxruntime"]
 test = ["pytest"]
 
 [project.scripts]

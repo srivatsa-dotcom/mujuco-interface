@@ -1,0 +1,66 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: npm ci || npm install
+      - run: npm test
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU only, no CUDA
+      - run: pip install -e ".[train,test]"
+      - run: pytest -q
+
+  # The arm policy from zoo/ in Gazebo Harmonic with ROS 2 Humble (Ubuntu 22.04), headless, then compared with MuJoCo.
+  humble-harmonic:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ROS 2 Humble and Gazebo Harmonic
+        run: |
+          sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /usr/share/keyrings/ros-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu jammy main" | sudo tee /etc/apt/sources.list.d/ros2.list
+          sudo curl -sSL https://packages.osrfoundation.org/gazebo.gpg -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] http://packages.osrfoundation.org/gazebo/ubuntu-stable jammy main" | sudo tee /etc/apt/sources.list.d/gazebo-stable.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gz-harmonic ros-humble-ros-base ros-humble-ros-gzharmonic \
+            ros-humble-robot-state-publisher ros-humble-controller-manager ros-humble-joint-state-broadcaster \
+            ros-humble-pid-controller ros-humble-control-msgs python3-colcon-common-extensions python3-rosdep python3-venv
+      - name: Build gz_ros2_control for Harmonic and mjpipe_ros
+        run: |
+          mkdir -p ~/ws/src && cd ~/ws/src
+          git clone --depth 1 -b humble https://github.com/ros-controls/gz_ros2_control
+          ln -s "$GITHUB_WORKSPACE/ros2/mjpipe_ros" mjpipe_ros
+          sudo rosdep init
+          sudo curl -sSL https://raw.githubusercontent.com/osrf/osrf-rosdep/master/gz/00-gazebo.list -o /etc/ros/rosdep/sources.list.d/00-gazebo.list
+          rosdep update --rosdistro humble
+          export GZ_VERSION=harmonic
+          rosdep install -r -y --from-paths gz_ros2_control/gz_ros2_control --ignore-src --rosdistro humble --skip-keys "ros_gz_bridge ros_gz_sim"
+          cd ~/ws && source /opt/ros/humble/setup.bash
+          colcon build --packages-select gz_ros2_control mjpipe_ros --event-handlers console_direct-
+      - name: Install mjpipe (robot side in ROS's Python, MuJoCo side in a venv)
+        run: |
+          pip3 install --user -e . onnxruntime "numpy<2"
+          python3 -m venv ~/sim && ~/sim/bin/pip install -e ".[sim]" onnxruntime
+      - name: Run the policy in Gazebo Harmonic and record
+        run: |
+          ~/sim/bin/mjpipe gen-gazebo zoo/arm6_reach --out ~/bundle
+          source ~/ws/install/setup.bash
+          timeout 600 ros2 launch mjpipe_ros gazebo.launch.py bundle:=$HOME/bundle record:=true 2>&1 | tee ~/bundle/launch.log
+          test -f ~/bundle/gazebo_run.json
+      - name: Compare with MuJoCo
+        run: |
+          ~/sim/bin/mjpipe validate zoo/arm6_reach ~/bundle
+          cat ~/bundle/validate_report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: humble-harmonic-arm6, path: ~/bundle}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 
 
 def main(argv=None):
@@ -22,6 +23,14 @@ def main(argv=None):
     v.add_argument("run")
     v.add_argument("--episodes", type=int, default=50)
     v.add_argument("--randomize", action="store_true", help="evaluate with domain randomization on")
+    for name, help in (("gen-ros", "controllers.yaml and node parameters for ROS 2 Humble"),
+                       ("gen-gazebo", "everything gen-ros makes, plus the Gazebo Harmonic robot, world and bridge")):
+        g = sub.add_parser(name, help=help)
+        g.add_argument("run")
+        g.add_argument("--out", required=True)
+    va = sub.add_parser("validate", help="compare MuJoCo with the Gazebo run recorded in <bundle>/gazebo_run.json")
+    va.add_argument("run")
+    va.add_argument("bundle", help="the gen-gazebo folder, after ros2 launch mjpipe_ros gazebo.launch.py record:=true")
     a = ap.parse_args(argv)
     if a.cmd == "train":
         from .train import train
@@ -29,9 +38,17 @@ def main(argv=None):
     elif a.cmd == "export":
         from .export import export
         r = export(a.run)
-    else:
+    elif a.cmd == "eval":
         from .evaluate import evaluate
         r = evaluate(a.run, a.episodes, a.randomize)
+    elif a.cmd in ("gen-ros", "gen-gazebo"):
+        from . import rosgen
+        r = {"wrote": (rosgen.gen_ros if a.cmd == "gen-ros" else rosgen.gen_gazebo)(a.run, a.out), "out": a.out}
+    else:
+        from .validate import validate
+        r = validate(a.run, a.bundle)
+        print(open(os.path.join(a.bundle, "validate_report.md")).read())
+        raise SystemExit(0 if r["pass"] else 1)
     print(json.dumps(r, indent=1))
 
 
