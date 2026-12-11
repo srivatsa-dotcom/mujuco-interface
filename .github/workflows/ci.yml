@@ -55,12 +55,15 @@ jobs:
       - name: Run every zoo policy in Gazebo Harmonic and compare with MuJoCo
         run: |
           source ~/ws/install/setup.bash
-          fail=0
+          fail=0; i=0
           for z in zoo/*/; do
-            n=$(basename "$z"); b=~/bundles/$n
+            n=$(basename "$z"); b=~/bundles/$n; i=$((i + 1))
             ~/sim/bin/mjpipe gen-gazebo "$z" --out "$b"
-            timeout 900 ros2 launch mjpipe_ros gazebo.launch.py bundle:=$b record:=true > "$b/launch.log" 2>&1 || true
-            if [ -f "$b/gazebo_run.json" ] && ~/sim/bin/mjpipe validate "$z" "$b"; then :; else fail=1; tail -40 "$b/launch.log"; fi
+            # each run on its own ROS domain and Gazebo partition, and nothing left over from the one before
+            ROS_DOMAIN_ID=$i GZ_PARTITION=mjpipe$i timeout 900 ros2 launch mjpipe_ros gazebo.launch.py bundle:=$b record:=true > "$b/launch.log" 2>&1 || true
+            pkill -9 -f "gz sim" || true; pkill -9 -f "ros2|_ros2_|policy_node|parameter_bridge|robot_state_publisher" || true
+            if [ -f "$b/gazebo_run.json" ] && ~/sim/bin/mjpipe validate "$z" "$b"; then :; else
+              fail=1; grep -iE "error|warn|fail|exception" "$b/launch.log" | sort | uniq -c | sort -rn | head -40; fi
             cat "$b/validate_report.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "## $n: no Gazebo run recorded" >> "$GITHUB_STEP_SUMMARY"
           done
           exit $fail
