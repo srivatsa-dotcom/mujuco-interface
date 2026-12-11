@@ -34,14 +34,47 @@ camera.position.set(1.6, -1.6, 1.2);
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.target.set(0, 0, 0.3);
 orbit.enableDamping = true;
-orbit.zoomToCursor = true;                      // scroll zooms toward the mouse, so you can get close to any part
-orbit.minDistance = 0.05;
-orbit.maxDistance = 40;
-// Zoom buttons: move the camera toward or away from the point it looks at.
-function zoom(f) {
+orbit.dampingFactor = .15;
+orbit.enableZoom = false;           // zoom is handled below, as in the world editor: toward the point under the mouse
+orbit.screenSpacePanning = true;
+// ---- zoom: move the camera toward / away from whatever is under the mouse pointer (from the world editor)
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), zRay = new THREE.Raycaster();
+function cursorPoint(clientX, clientY) {
+  const r = renderer.domElement.getBoundingClientRect();
+  zRay.setFromCamera(new THREE.Vector2((clientX - r.left) / r.width * 2 - 1, -(clientY - r.top) / r.height * 2 + 1), camera);
+  const h = zRay.intersectObjects(root.children, true).find(h => h.object.isMesh);
+  if (h) return { p: h.point, real: true };
+  const g = zRay.ray.intersectPlane(floorPlane, new THREE.Vector3());
+  if (g && g.distanceTo(camera.position) < 2000) return { p: g, real: true };
+  return { p: zRay.ray.at(Math.max(1, camera.position.distanceTo(orbit.target)), new THREE.Vector3()), real: false };
+}
+const zoomPending = new THREE.Vector3();            // movement still to be applied (smoothed over a few frames)
+function zoomAt(clientX, clientY, amount) {          // amount > 0 = zoom in
+  const { p, real } = cursorPoint(clientX, clientY);
+  const dir = zRay.ray.direction.clone();
+  const dist = camera.position.distanceTo(p) - zoomPending.dot(dir);              // distance left after pending moves
+  const ref = Math.min(dist, Math.max(1, camera.position.distanceTo(orbit.target) * 1.5)); // don't leap when pointing at far walls
+  let move = ref * (1 - Math.exp(-amount));
+  if (amount > 0) move = real ? Math.min(move, Math.max(0, dist - .05)) : Math.max(move, .05);  // stop 5 cm before a surface
+  zoomPending.addScaledVector(dir, move);
+}
+renderer.domElement.addEventListener('wheel', ev => {
+  ev.preventDefault();                                // also stops trackpad pinch from zooming the whole page
+  let dy = ev.deltaY * (ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1);
+  dy = Math.max(-120, Math.min(120, dy));             // one mouse-wheel notch ≈ 100
+  zoomAt(ev.clientX, ev.clientY, -dy * (ev.ctrlKey ? .004 : .0011));
+}, { passive: false });
+// double-click: orbit around / zoom to the point you clicked
+renderer.domElement.addEventListener('dblclick', ev => {
+  const { p } = cursorPoint(ev.clientX, ev.clientY);
+  zoomPending.set(0, 0, 0);
   const off = camera.position.clone().sub(orbit.target);
-  off.setLength(THREE.MathUtils.clamp(off.length() * f, orbit.minDistance, orbit.maxDistance));
-  camera.position.copy(orbit.target).add(off);
+  orbit.target.copy(p); camera.position.copy(p).add(off.multiplyScalar(.5));
+});
+// zoom buttons: zoom toward the middle of the view
+function zoom(amount) {
+  const r = renderer.domElement.getBoundingClientRect();
+  zoomAt(r.left + r.width / 2, r.top + r.height / 2, amount);
 }
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3ad, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);
@@ -139,8 +172,7 @@ function frameRobot() {
   const c = box.getCenter(new THREE.Vector3()), r = Math.max(0.25, box.getSize(new THREE.Vector3()).length());
   orbit.target.copy(c);
   camera.position.copy(c).add(new THREE.Vector3(1.3, -1.5, 0.9).multiplyScalar(r));
-  camera.near = r / 100; camera.far = r * 200;
-  camera.updateProjectionMatrix();
+  zoomPending.set(0, 0, 0);
 }
 
 // Keep a free-base robot in view: move the camera along with its root body.
@@ -165,7 +197,14 @@ renderer.setAnimationLoop(now => {
     follow();
     updateBar();
   }
+  if (zoomPending.lengthSq() > 1e-12) {
+    const step = zoomPending.lengthSq() < 1e-6 ? zoomPending.clone() : zoomPending.clone().multiplyScalar(.22);
+    camera.position.add(step); orbit.target.add(step); zoomPending.sub(step);
+  }
   orbit.update();
+  // adapt the clipping planes to the zoom level so close-ups don't get cut off
+  const d = camera.position.distanceTo(orbit.target), near = Math.min(1, Math.max(.002, d / 400));
+  if (Math.abs(near - camera.near) / near > .2) { camera.near = near; camera.far = Math.max(500, d * 100); camera.updateProjectionMatrix(); }
   renderer.render(scene, camera);
 });
 
@@ -409,8 +448,50 @@ async function pickWorld(list) {
     w.bytes[f.as] = b;
   }
   hideError();
-  if (await setWorld(w)) { customWorld = w; showWorld(); }   // keep the last world that worked
+  if (await setWorld(w)) {                                    // keep the last world that worked
+    customWorld = w; showWorld();
+    try { await saved('readwrite', s => s.put({ ...w, saved: Date.now() })); } catch { showError('This world works, but the browser would not save it for next time.'); }
+    showSaved();
+  }
 }
+
+// ---- worlds saved in this browser (IndexedDB), listed under "My worlds"
+const db = new Promise((res, rej) => {
+  const r = indexedDB.open('urdf-to-mujoco', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('worlds', { keyPath: 'name' });   // same file name = updated world
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+async function saved(mode, fn) {
+  const tx = (await db).transaction('worlds', mode), req = fn(tx.objectStore('worlds'));
+  return new Promise((res, rej) => { tx.oncomplete = () => res(req.result); tx.onerror = () => rej(tx.error); });
+}
+async function showSaved() {
+  let list = [];
+  try { list = (await saved('readonly', s => s.getAll())).sort((a, b) => b.saved - a.saved); } catch { /* storage blocked: no list */ }
+  $('#savedWorlds').hidden = !list.length;
+  $('#savedList').replaceChildren(...list.map(w => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button class="link"></button><button class="del" aria-label="Delete">×</button>';
+    li.firstChild.textContent = w.name;
+    li.firstChild.title = 'Saved ' + new Date(w.saved).toLocaleString();
+    li.firstChild.onclick = async () => { hideError(); if (await setWorld(w)) { customWorld = w; showWorld(); } };
+    li.lastChild.setAttribute('aria-label', 'Delete ' + w.name);
+    li.lastChild.onclick = async () => { if (confirm(`Delete the saved world ${w.name}?`)) { await saved('readwrite', s => s.delete(w.name)); showSaved(); } };
+    return li;
+  }));
+}
+showSaved();
+
+// ---- hide or show the side panel
+function setPanel(open) {
+  document.body.classList.toggle('panel-closed', !open);
+  $('#bPanel').setAttribute('aria-expanded', String(open));
+  $('#bPanel').title = open ? 'Hide panel' : 'Show panel';
+  try { localStorage.setItem('panelClosed', open ? '' : '1'); } catch {}
+}
+$('#bPanel').onclick = () => setPanel(document.body.classList.contains('panel-closed'));
+try { if (localStorage.getItem('panelClosed')) setPanel(false); } catch {}
 $('#worlds').onchange = e => {
   if (e.target.value !== 'custom') return setWorld(e.target.value);
   if (customWorld) setWorld(customWorld); else $('#worldInput').click();
@@ -441,8 +522,8 @@ $('#bPlay').onclick = () => { running = !running; updateBar(); };
 $('#bReset').onclick = () => { if (sim) { reset(); if (!fixed) frameRobot(); running = true; hideError(); updateBar(); } };
 $('#bCenter').onclick = centerJoints;
 $('#bFrame').onclick = () => sim && frameRobot();
-$('#bZoomIn').onclick = () => zoom(0.75);
-$('#bZoomOut').onclick = () => zoom(1 / 0.75);
+$('#bZoomIn').onclick = () => zoom(0.5);
+$('#bZoomOut').onclick = () => zoom(-0.5);
 $('#bDownload').onclick = () => {
   if (!sim) return;
   const out = { 'scene.xml': new TextEncoder().encode(sim.xml) };

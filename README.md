@@ -15,6 +15,7 @@ Everything runs in your browser. Your files are not uploaded anywhere, and there
    - a table with objects,
    - a ramp with obstacles,
    - **a custom world**: your own MuJoCo `.xml` world file. Choose it together with any mesh or texture files it uses, or as a `.zip`. Start from [`examples/custom_world.xml`](examples/custom_world.xml). The robot stands at the origin, so leave room there. Angles in degrees are fine.
+     Custom worlds are saved in your browser and listed under **My saved worlds** next time, on the same computer and browser. They are not uploaded anywhere.
 
    Then pick the base:
    - **Fixed** bolts the robot to the floor, which suits arms.
@@ -24,6 +25,8 @@ Everything runs in your browser. Your files are not uploaded anywhere, and there
 3. **Joints.** Each joint gets a slider:
    - A joint with limits gets a position slider.
    - A continuous joint, such as a wheel, gets a speed slider.
+
+   In the view, scroll zooms toward the point under the mouse, and a double-click orbits around the point you clicked. The button at the top left hides the side panel.
 
    The bar under the view has Pause, Reset, Focus robot and *Download MJCF*. The download is a zip of `scene.xml` and the meshes, which opens in MuJoCo's desktop `simulate` viewer.
 
