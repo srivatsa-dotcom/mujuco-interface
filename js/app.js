@@ -64,6 +64,9 @@ renderer.domElement.addEventListener('wheel', ev => {
   dy = Math.max(-120, Math.min(120, dy));             // one mouse-wheel notch ≈ 100
   zoomAt(ev.clientX, ev.clientY, -dy * (ev.ctrlKey ? .004 : .0011));
 }, { passive: false });
+// a touchpad pinch arrives as ctrl+wheel: outside the 3D view it would zoom the whole page, so ignore it there
+// (Ctrl + / Ctrl - on the keyboard still zoom the page)
+addEventListener('wheel', ev => { if (ev.ctrlKey) ev.preventDefault(); }, { passive: false });
 // double-click: orbit around / zoom to the point you clicked
 renderer.domElement.addEventListener('dblclick', ev => {
   const { p } = cursorPoint(ev.clientX, ev.clientY);
