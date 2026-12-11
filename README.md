@@ -146,14 +146,12 @@ ros2 launch mjpipe_ros gazebo.launch.py bundle:=$PWD/bundle record:=true
 mjpipe validate zoo/arm6_reach bundle
 ```
 
-Result in CI for the zoo arm policy (8 targets, 3 s each):
+Results in CI for the zoo policies (8 targets, 3 s each; MuJoCo → Gazebo Harmonic + Humble):
 
-| | MuJoCo | Gazebo Harmonic + Humble |
-|---|---|---|
-| Targets reached (within 3 cm) | 8 / 8 | 8 / 8 |
-| Mean final distance | 3 mm | 12 mm |
-| Mean time to reach | 0.42 s | 0.43 s |
-| End-effector path difference (RMS) | | 14 mm |
+| Policy | Targets reached (within 3 cm) | Mean final distance | Mean time to reach | Hand path difference (RMS) |
+|---|---|---|---|---|
+| arm6 reach | 8/8 → 8/8 | 3 mm → 6 mm | 0.40 s → 0.45 s | 10 mm |
+| semi_humanoid bimanual reach | 8/8 → 8/8 | 6 mm → 16 mm | 0.43 s → 0.58 s | 14 mm |
 
 Known difference: Gazebo enforces the URDF joint velocity limits and MuJoCo does not.
 
