@@ -49,8 +49,9 @@ jobs:
           colcon build --packages-select gz_ros2_control mjpipe_ros --event-handlers console_direct-
       - name: Install mjpipe (robot side in ROS's Python, MuJoCo side in a venv)
         run: |
-          pip3 install --user -e . onnxruntime "numpy<2"
-          python3 -m venv ~/sim && ~/sim/bin/pip install -e ".[sim]" onnxruntime
+          python3 -m pip install --user -U pip       # Ubuntu 22.04's pip 22 cannot install pyproject packages editable
+          python3 -m pip install --user -e . onnxruntime "numpy<2"
+          python3 -m venv ~/sim && ~/sim/bin/pip install -U pip && ~/sim/bin/pip install -e ".[sim]" onnxruntime
       - name: Run the policy in Gazebo Harmonic and record
         run: |
           ~/sim/bin/mjpipe gen-gazebo zoo/arm6_reach --out ~/bundle

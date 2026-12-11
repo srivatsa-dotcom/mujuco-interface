@@ -101,6 +101,59 @@ The observation is built by one function, [`mjpipe/obs.py`](mjpipe/obs.py), in t
 
 Actions are joint position targets: each step adds `action × scale` to the previous target, clipped to the joint limits. A zero action holds the pose.
 
+### Run it with ROS 2 Humble and Gazebo Harmonic
+
+Supported: ROS 2 Humble on Ubuntu 22.04 with Gazebo Harmonic, headless, on the CPU. This is not REP-2000's official pairing (Humble ships with Fortress), so Harmonic comes from the OSRF apt repository, and gz_ros2_control is built from source with `GZ_VERSION=harmonic`. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs every step below on each push.
+
+Install Harmonic and the ROS packages ([Gazebo's guide](https://gazebosim.org/docs/harmonic/ros_installation/)):
+
+```bash
+sudo apt-get install gz-harmonic ros-humble-ros-gzharmonic ros-humble-robot-state-publisher ros-humble-controller-manager ros-humble-joint-state-broadcaster ros-humble-pid-controller ros-humble-control-msgs
+```
+
+Build gz_ros2_control for Harmonic and the policy node in a workspace ([gz_ros2_control's guide](https://control.ros.org/humble/doc/gz_ros2_control/doc/index.html)):
+
+```bash
+mkdir -p ~/ws/src && cd ~/ws/src && git clone -b humble https://github.com/ros-controls/gz_ros2_control && ln -s /path/to/mujuco-interface/ros2/mjpipe_ros
+```
+
+```bash
+cd ~/ws && export GZ_VERSION=harmonic && colcon build --packages-select gz_ros2_control mjpipe_ros
+```
+
+The node imports the observation code from mjpipe, so install mjpipe into ROS's Python (it needs only numpy and PyYAML there):
+
+```bash
+python3 -m pip install --user -U pip
+```
+
+```bash
+python3 -m pip install --user -e /path/to/mujuco-interface onnxruntime "numpy<2"
+```
+
+Generate the Gazebo files from a run (or a zoo folder), launch, and compare with MuJoCo:
+
+```bash
+mjpipe gen-gazebo zoo/arm6_reach --out bundle
+```
+
+```bash
+ros2 launch mjpipe_ros gazebo.launch.py bundle:=$PWD/bundle record:=true
+```
+
+```bash
+mjpipe validate zoo/arm6_reach bundle
+```
+
+`validate` plays the same 8 targets from the same starting pose in MuJoCo and writes `bundle/validate_report.md` and `.json` with pass/fail checks. Leave out `record:=true` to just run the policy, add `gui:=true` to watch it, and send targets with `ros2 topic pub /policy_node/target geometry_msgs/msg/PointStamped`.
+
+The policy node is the same for every robot. It reads `policy.json`, subscribes to `/joint_states` and `~/target`, runs the ONNX file with onnxruntime on the CPU at the policy's rate, and publishes joint position targets:
+
+- `output:=pid_controller` (default): to ros2_controllers' `pid_controller` with the trained PD gains on effort, at 1 kHz. `mjpipe gen-ros` writes its `controllers.yaml`. This matches training most closely.
+- `output:=position_controller`: a `Float64MultiArray` for a robot whose drives do their own position control.
+
+Safety: actions are clipped, and targets are kept inside the joint limits. If `/joint_states` stops for `state_timeout` (0.1 s) or the policy outputs NaN, the node holds the last target. `~/enable` (`std_srvs/SetBool`) switches the policy on and off; it starts disabled unless `start_enabled` is set. Ticks that run late are logged.
+
 ## What it supports
 
 | | |
