@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mjpipe"
+version = "0.1.0"
+description = "URDF -> MuJoCo training -> policy.onnx + policy.json -> ROS 2 / Gazebo. CPU only."
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = ["mujoco>=3.2", "numpy", "pyyaml", "gymnasium>=1.0"]
+
+[project.optional-dependencies]
+# Install the CPU build of torch first: pip install torch --index-url https://download.pytorch.org/whl/cpu
+train = ["torch", "stable-baselines3>=2.3", "onnx", "onnxruntime"]
+test = ["pytest"]
+
+[project.scripts]
+mjpipe = "mjpipe.cli:main"
+
+[tool.setuptools]
+packages = ["mjpipe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

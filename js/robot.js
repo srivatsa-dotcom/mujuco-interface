@@ -127,7 +127,9 @@ export const WORLDS = {
 // ---------------------------------------------------------------- robot MJCF + world -> the scene to simulate
 // robotXml is what MuJoCo saved after loading the URDF. Adds the world, a free joint (if the base may move),
 // gravity compensation (if fixed, like a real arm's controller) and one actuator per joint for the sliders.
-export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0 } = {}) {
+// pd: { jointName: [kp, kd] } for a trained policy: plain PD position actuators with exactly these gains and no
+// gravity compensation, as on a real robot (mjpipe/scene.py builds the same scene for training).
+export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0, pd = null } = {}) {
   const doc = parseXml(robotXml, 'scene'), root = doc.documentElement, wb = kids(root, 'worldbody')[0];
   const robotBodies = kids(wb, 'body'), mass = b => { const i = kids(b, 'inertial')[0]; return (i ? Number(i.getAttribute('mass')) || 0 : 0) + kids(b, 'body').reduce((s, c) => s + mass(c), 0); };
   const total = robotBodies.reduce((s, b) => s + mass(b), 0);
@@ -135,7 +137,7 @@ export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0 }
     const p = (b.getAttribute('pos') || '0 0 0').split(/\s+/).map(Number);
     b.setAttribute('pos', `${p[0]} ${p[1]} ${p[2] + lift}`);
     if (!fixed) b.insertBefore(doc.createElement('freejoint'), b.firstChild);
-    if (fixed) for (const x of [b, ...els(b, 'body')]) x.setAttribute('gravcomp', '1');
+    if (fixed && !pd) for (const x of [b, ...els(b, 'body')]) x.setAttribute('gravcomp', '1');
   }
   let opt = kids(root, 'option')[0];
   if (!opt) { opt = doc.createElement('option'); root.insertBefore(opt, wb); }
@@ -151,7 +153,13 @@ export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0 }
     if (!name || (type !== 'hinge' && type !== 'slide')) continue;
     const body = j.parentNode, m = Math.max(.05, mass(body)), range = j.getAttribute('range');
     let a;
-    if (range) {                                            // a limited joint: the slider sets its target position
+    if (pd) {
+      if (!pd[name]) continue;
+      a = doc.createElement('position'); a.setAttribute('kp', String(pd[name][0])); a.setAttribute('kv', String(pd[name][1]));
+      const [lo, hi] = range ? range.split(/\s+/).map(Number) : [-1e6, 1e6];
+      if (range) a.setAttribute('ctrlrange', range);
+      controls.push({ name, kind: type === 'hinge' ? 'angle' : 'position', min: lo, max: hi, value: Math.min(hi, Math.max(lo, 0)) });
+    } else if (range) {                                            // a limited joint: the slider sets its target position
       const [lo, hi] = range.split(/\s+/).map(Number);
       a = doc.createElement('position'); a.setAttribute('kp', String(+(Math.min(2000, 100 * m)).toFixed(3))); a.setAttribute('dampratio', '1');
       a.setAttribute('ctrlrange', `${lo} ${hi}`);
