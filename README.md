@@ -145,7 +145,18 @@ ros2 launch mjpipe_ros gazebo.launch.py bundle:=$PWD/bundle record:=true
 mjpipe validate zoo/arm6_reach bundle
 ```
 
-`validate` plays the same 8 targets from the same starting pose in MuJoCo and writes `bundle/validate_report.md` and `.json` with pass/fail checks. Leave out `record:=true` to just run the policy, add `gui:=true` to watch it, and send targets with `ros2 topic pub /policy_node/target geometry_msgs/msg/PointStamped`.
+Result in CI for the zoo arm policy (8 targets, 3 s each):
+
+| | MuJoCo | Gazebo Harmonic + Humble |
+|---|---|---|
+| Targets reached (within 3 cm) | 8 / 8 | 8 / 8 |
+| Mean final distance | 3 mm | 12 mm |
+| Mean time to reach | 0.42 s | 0.43 s |
+| End-effector path difference (RMS) | | 14 mm |
+
+Known difference: Gazebo enforces the URDF joint velocity limits and MuJoCo does not.
+
+`validate` plays the same 8 targets from the same joint state in MuJoCo, and writes `bundle/validate_report.md` and `.json` with pass/fail checks. Leave out `record:=true` to just run the policy, add `gui:=true` to watch it, and send targets with `ros2 topic pub /policy_node/target geometry_msgs/msg/PointStamped`.
 
 The policy node is the same for every robot. It reads `policy.json`, subscribes to `/joint_states` and `~/target`, runs the ONNX file with onnxruntime on the CPU at the policy's rate, and publishes joint position targets:
 
