@@ -38,7 +38,8 @@ def metrics(policy: dict, sched: dict, traj: dict, success_m: float) -> dict:
     kin, names = policy["kinematics"], policy["joints"]
     ee = np.array([fk(kin, dict(zip(names, qq))) for qq in q])
     seg = np.minimum((t // sched["segment_s"]).astype(int), len(sched["targets"]) - 1)
-    dist = np.linalg.norm(ee - np.asarray(sched["targets"])[seg], axis=1)
+    err = (ee - np.asarray(sched["targets"])[seg]).reshape(len(ee), -1, 3)
+    dist = np.linalg.norm(err, axis=2).max(1)        # the worst end effector
     final, reach = [], []
     for i in range(len(sched["targets"])):
         m = seg == i
@@ -63,9 +64,9 @@ def validate(run: str, bundle: str, out: str | None = None) -> dict:
     a, b = metrics(policy, sched, mj, success_m), metrics(policy, sched, gz, success_m)
     # compare on MuJoCo's time grid, inside the time Gazebo covered
     keep = a["t"] <= b["t"][-1]
-    ee_gz = np.stack([np.interp(a["t"][keep], b["t"], b["ee"][:, i]) for i in range(3)], 1)
+    ee_gz = np.stack([np.interp(a["t"][keep], b["t"], b["ee"][:, i]) for i in range(b["ee"].shape[1])], 1)
     q_gz = np.stack([np.interp(a["t"][keep], b["t"], b["q"][:, i]) for i in range(b["q"].shape[1])], 1)
-    ee_rms = float(np.sqrt(np.mean(np.sum((a["ee"][keep] - ee_gz) ** 2, 1))))
+    ee_rms = float(np.sqrt(np.mean(np.sum((a["ee"][keep] - ee_gz).reshape(len(ee_gz), -1, 3) ** 2, 2))))   # per end effector
     q_rms = np.sqrt(np.mean((a["q"][keep] - q_gz) ** 2, 0))
     checks = {
         "gazebo_success_rate_min": b["success_rate"] >= THRESHOLDS["gazebo_success_rate_min"],

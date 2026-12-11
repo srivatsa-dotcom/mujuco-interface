@@ -2,6 +2,7 @@
 import os
 
 import numpy as np
+import pytest
 
 from mjpipe import obs as O
 from mjpipe.env import MjEnv
@@ -30,8 +31,9 @@ def test_env_and_ros_node_build_the_same_observation():
         np.testing.assert_allclose(obs, node, atol=1e-6)
 
 
-def test_fk_matches_mujoco():
-    env = MjEnv(load_task(TASK), randomize=False)
+@pytest.mark.parametrize("task", ["arm6_reach.yaml", "semi_humanoid_reach.yaml"])
+def test_fk_matches_mujoco(task):
+    env = MjEnv(load_task(os.path.join(os.path.dirname(TASK), task)), randomize=False)
     rng = np.random.default_rng(2)
     lim = np.asarray(env.policy["joint_limits"])
     for _ in range(50):

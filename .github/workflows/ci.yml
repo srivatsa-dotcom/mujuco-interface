@@ -19,7 +19,7 @@ jobs:
       - run: pip install -e ".[train,test]"
       - run: pytest -q
 
-  # The arm policy from zoo/ in Gazebo Harmonic with ROS 2 Humble (Ubuntu 22.04), headless, then compared with MuJoCo.
+  # Every policy in zoo/ in Gazebo Harmonic with ROS 2 Humble (Ubuntu 22.04), headless, then compared with MuJoCo.
   humble-harmonic:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -52,16 +52,18 @@ jobs:
           python3 -m pip install --user -U pip       # Ubuntu 22.04's pip 22 cannot install pyproject packages editable
           python3 -m pip install --user -e . onnxruntime "numpy<2"
           python3 -m venv ~/sim && ~/sim/bin/pip install -U pip && ~/sim/bin/pip install -e ".[sim]" onnxruntime
-      - name: Run the policy in Gazebo Harmonic and record
+      - name: Run every zoo policy in Gazebo Harmonic and compare with MuJoCo
         run: |
-          ~/sim/bin/mjpipe gen-gazebo zoo/arm6_reach --out ~/bundle
           source ~/ws/install/setup.bash
-          timeout 600 ros2 launch mjpipe_ros gazebo.launch.py bundle:=$HOME/bundle record:=true 2>&1 | tee ~/bundle/launch.log
-          test -f ~/bundle/gazebo_run.json
-      - name: Compare with MuJoCo
-        run: |
-          ~/sim/bin/mjpipe validate zoo/arm6_reach ~/bundle
-          cat ~/bundle/validate_report.md >> "$GITHUB_STEP_SUMMARY"
+          fail=0
+          for z in zoo/*/; do
+            n=$(basename "$z"); b=~/bundles/$n
+            ~/sim/bin/mjpipe gen-gazebo "$z" --out "$b"
+            timeout 900 ros2 launch mjpipe_ros gazebo.launch.py bundle:=$b record:=true > "$b/launch.log" 2>&1 || true
+            if [ -f "$b/gazebo_run.json" ] && ~/sim/bin/mjpipe validate "$z" "$b"; then :; else fail=1; tail -40 "$b/launch.log"; fi
+            cat "$b/validate_report.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "## $n: no Gazebo run recorded" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $fail
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: humble-harmonic-arm6, path: ~/bundle}
+        with: {name: humble-harmonic-validation, path: ~/bundles}

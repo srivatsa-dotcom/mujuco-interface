@@ -23,7 +23,7 @@ class MjEnv(gym.Env):
         self.qadr = np.array([m.jnt_qposadr[m.joint(j).id] for j in p["joints"]])
         self.vadr = np.array([m.jnt_dofadr[m.joint(j).id] for j in p["joints"]])
         kin = p["kinematics"]
-        self.base_id, self.ee_id = m.body(kin["base"]).id, m.body(kin["ee"]).id
+        self.base_id, self.ee_ids = m.body(kin["base"]).id, [m.body(e["name"]).id for e in kin["ees"]]
         self.randomize = randomize
         self.nominal = {k: getattr(m, k).copy() for k in ("geom_friction", "body_mass", "actuator_gainprm", "actuator_biasprm")}
         n = len(p["joints"])
@@ -46,9 +46,10 @@ class MjEnv(gym.Env):
         return O.build(self.policy, self.raw)
 
     def ee_mujoco(self) -> np.ndarray:
-        """End-effector in the base frame as MuJoCo computes it (tests compare it with kinematics.fk)."""
+        """End effectors in the base frame as MuJoCo computes them (tests compare it with kinematics.fk)."""
         d = self.data
-        return d.xmat[self.base_id].reshape(3, 3).T @ (d.xpos[self.ee_id] - d.xpos[self.base_id])
+        R = d.xmat[self.base_id].reshape(3, 3)
+        return np.concatenate([R.T @ (d.xpos[i] - d.xpos[self.base_id]) for i in self.ee_ids])
 
     def _domain_randomize(self):
         m, r, R = self.model, self.task.get("randomize", {}), self.np_random
@@ -69,8 +70,8 @@ class MjEnv(gym.Env):
             self.latency = int(R.integers(r["latency_steps"][0], r["latency_steps"][1] + 1))
 
     def sample_target(self):
-        c = self.task["target"]
-        return np.asarray(c["center"]) + self.np_random.uniform(-1, 1, 3) * np.asarray(c["half_extent"])
+        c = self.policy["commands"]["target"]
+        return np.asarray(c["center"]) + self.np_random.uniform(-1, 1, c["size"]) * np.asarray(c["half_extent"])
 
     def reset(self, *, seed=None, options=None):
         if seed is not None:
@@ -99,9 +100,10 @@ class MjEnv(gym.Env):
         prev, self.last_action = self.last_action, action
         self.steps += 1
         obs = self.observe(noise=self.randomize)
-        d = float(np.linalg.norm(self.raw["ee_to_target"]))
+        ds = np.linalg.norm(self.raw["ee_to_target"].reshape(-1, 3), axis=1)
+        d = float(ds.max())                    # the worst hand decides success
         qd = self.raw["joint_vel"]
-        reward = -d + 0.5 * (1 - np.tanh(d / 0.05)) - 0.01 * np.sum((action - prev) ** 2) - 0.001 * np.sum(qd ** 2)
+        reward = np.sum(-ds + 0.5 * (1 - np.tanh(ds / 0.05))) - 0.01 * np.sum((action - prev) ** 2) - 0.001 * np.sum(qd ** 2)
         info = {"distance": d, "success": d < self.task["success_m"]}
         bad = not np.isfinite(self.data.qpos).all()
         return obs, float(reward) - (10.0 if bad else 0.0), bad, self.steps >= self.max_steps, info

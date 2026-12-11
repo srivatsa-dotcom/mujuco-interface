@@ -421,9 +421,9 @@ function bindPolicy() {
   pol.base = mj.mj_name2id(m, mj.mjtObj.mjOBJ_BODY.value, pol.json.kinematics.base);
   if (pol.ctrl.includes(-1) || pol.base < 0) throw new Error('The scene does not match policy.json.');
   pol.substeps = Math.max(1, Math.round(1 / (pol.json.control_hz * m.opt.timestep)));
-  if (!pol.marker) {
-    pol.marker = new THREE.Mesh(new THREE.SphereGeometry(0.02, 20, 12), new THREE.MeshStandardMaterial({ color: 0xd2b48c, emissive: 0x6b4f2a }));
-    scene.add(pol.marker);
+  if (!pol.markers) {
+    const geo = new THREE.SphereGeometry(0.02, 20, 12), mat = new THREE.MeshStandardMaterial({ color: 0xd2b48c, emissive: 0x6b4f2a });
+    pol.markers = pol.json.kinematics.ees.map(() => scene.add(new THREE.Mesh(geo, mat)).children.at(-1));
   }
 }
 function policyReset() {
@@ -437,9 +437,12 @@ function policyReset() {
   placeMarker();
 }
 function placeMarker() {
-  if (!pol?.marker) return;
-  const d = sim.data, b = pol.base, R = d.xmat.subarray(9 * b, 9 * b + 9), t = pol.target;
-  pol.marker.position.set(...[0, 1, 2].map(i => d.xpos[3 * b + i] + R[3 * i] * t[0] + R[3 * i + 1] * t[1] + R[3 * i + 2] * t[2]));
+  if (!pol?.markers) return;
+  const d = sim.data, b = pol.base, R = d.xmat.subarray(9 * b, 9 * b + 9);
+  pol.markers.forEach((m, k) => {
+    const t = pol.target.slice(3 * k, 3 * k + 3);
+    m.position.set(...[0, 1, 2].map(i => d.xpos[3 * b + i] + R[3 * i] * t[0] + R[3 * i + 1] * t[1] + R[3 * i + 2] * t[2]));
+  });
 }
 // Run physics up to sim time `end`, asking the policy for new joint targets every control period.
 async function policyStep(end) {
@@ -470,7 +473,7 @@ function newTarget() {
   placeMarker();
 }
 function stopPolicy(rebuild = true) {
-  if (pol?.marker) { scene.remove(pol.marker); pol.marker.geometry.dispose(); pol.marker.material.dispose(); }
+  if (pol?.markers) { pol.markers.forEach(m => scene.remove(m)); pol.markers[0].geometry.dispose(); pol.markers[0].material.dispose(); }
   pol = null;
   $('#joints').classList.remove('locked');
   $('#bTarget').hidden = $('#bPolicyStop').hidden = true;
@@ -485,11 +488,12 @@ $('#policyInput').onchange = e => {
 };
 $('#bTarget').onclick = newTarget;
 $('#bPolicyStop').onclick = () => stopPolicy();
-$('#bSamplePolicy').onclick = async () => {
+for (const b of document.querySelectorAll('[data-policy]')) b.onclick = async () => {
   try {
     const get = async p => { const r = await fetch(p); if (!r.ok) throw new Error(`Could not load the sample (${r.status}).`); return new Uint8Array(await r.arrayBuffer()); };
-    await addFiles([['arm6.urdf', await get('examples/arm6.urdf')]]);
-    await loadPolicy([['policy.json', await get('zoo/arm6_reach/policy.json')], ['policy.onnx', await get('zoo/arm6_reach/policy.onnx')]]);
+    const zoo = 'zoo/' + b.dataset.policy;
+    await addFiles([[b.dataset.robot, await get('examples/' + b.dataset.robot)]]);
+    await loadPolicy([['policy.json', await get(zoo + '/policy.json')], ['policy.onnx', await get(zoo + '/policy.onnx')]]);
     newTarget();
   } catch (e) { showError(friendly(e)); }
 };

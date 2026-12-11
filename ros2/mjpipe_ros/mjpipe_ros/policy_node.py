@@ -1,12 +1,11 @@
 """Generic policy node: policy.json + policy.onnx -> joint position targets for ros2_control.
 
-Subscribes to /joint_states and ~/target (geometry_msgs/PointStamped, base frame). Publishes at control_hz to
+Subscribes to /joint_states and ~/target (std_msgs/Float64MultiArray: x y z per end effector, base frame). Publishes at control_hz to
   output:=pid_controller       control_msgs/MultiDOFCommand on /pid_controller/reference (PD from policy.json)
   output:=position_controller  std_msgs/Float64MultiArray on /position_controller/commands (robot's own PD)
 Service ~/enable (std_srvs/SetBool). Holds the last target when disabled or when joint_states go stale."""
 import rclpy
 from control_msgs.msg import MultiDOFCommand
-from geometry_msgs.msg import PointStamped
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray
@@ -27,9 +26,8 @@ class PolicyNode(Node):
             self.pub = self.create_publisher(Float64MultiArray, p("command_topic", "/position_controller/commands").value, 10)
         else:
             raise ValueError("output must be pid_controller or position_controller")
-        self.base = self.runner.policy["kinematics"]["base"]
         self.create_subscription(JointState, "/joint_states", self.on_state, 10)
-        self.create_subscription(PointStamped, "~/target", self.on_target, 10)
+        self.create_subscription(Float64MultiArray, "~/target", self.on_target, 10)
         self.create_service(SetBool, "~/enable", self.on_enable)
         self.runner.set_enabled(p("start_enabled", False).value)
         self.overruns = 0
@@ -48,10 +46,12 @@ class PolicyNode(Node):
         except KeyError as e:
             self.get_logger().error(str(e), throttle_duration_sec=5.0)
 
-    def on_target(self, m: PointStamped):
-        if m.header.frame_id and m.header.frame_id != self.base:
-            self.get_logger().warn(f"target frame {m.header.frame_id} ignored: targets are in {self.base}", throttle_duration_sec=5.0)
-        self.runner.target[:] = (m.point.x, m.point.y, m.point.z)
+    def on_target(self, m: Float64MultiArray):
+        if len(m.data) != len(self.runner.target):
+            self.get_logger().error(f"~/target needs {len(self.runner.target)} values (x y z per end effector), got {len(m.data)}",
+                                    throttle_duration_sec=5.0)
+            return
+        self.runner.target[:] = m.data
 
     def on_enable(self, req, res):
         self.runner.set_enabled(req.data)

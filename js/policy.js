@@ -14,9 +14,11 @@ const axisAngle = (axis, q) => {
 const mul = (A, B) => A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
 const apply = (R, v) => R.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
 
-export function fk(kin, qByName) {
+// End-effector positions in the base frame, concatenated: [x1, y1, z1, x2, ...].
+export const fk = (kin, qByName) => kin.ees.flatMap(e => chainFk(e.chain, qByName));
+function chainFk(chain, qByName) {
   let R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], p = [0, 0, 0];
-  for (const j of kin.chain) {
+  for (const j of chain) {
     p = p.map((v, i) => v + apply(R, j.xyz)[i]);
     R = mul(R, rpy(...j.rpy));
     const q = qByName[j.joint] ?? 0;

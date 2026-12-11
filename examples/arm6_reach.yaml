@@ -3,13 +3,14 @@ robot: arm6.urdf          # relative to this file
 class: arm                # arm | semi_humanoid | humanoid
 task: reach
 fixed_base: true
-ee_link: ee_link
+ee_links: [ee_link]
 control_hz: 50
 physics_dt: 0.002
 default_pose: {shoulder_lift: 0.5, elbow: 1.2, wrist_1: 0.6}   # radians, others 0
 action: {type: position, mode: integrate, scale: 0.05}        # q_target = clip(q_target + a * scale, limits)
 pd: {"*": [150, 6], "wrist_.*": [25, 1]}                       # joint regex -> [kp, kd]
-target: {center: [0.3, 0.0, 0.4], half_extent: [0.12, 0.2, 0.12]}   # metres, base_link frame
+targets:                  # one box per end effector, metres, base_link frame
+  - {center: [0.3, 0.0, 0.4], half_extent: [0.12, 0.2, 0.12]}
 episode_s: 4
 success_m: 0.03
 randomize:

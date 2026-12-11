@@ -10,13 +10,25 @@ def _vec(s, n=3):
     return [float(v) for v in (s or " ".join(["0"] * n)).split()]
 
 
-def chain_from_urdf(urdf_path: str, ee_link: str) -> dict:
-    """Joints from the root link down to ee_link: [{joint, type, xyz, rpy, axis}], root first."""
+def chain_from_urdf(urdf_path: str, ee_links: list[str]) -> dict:
+    """For each end effector, the joints from the root link down to it: [{joint, type, xyz, rpy, axis}], root first."""
     root = ET.parse(urdf_path).getroot()
     by_child = {j.find("child").get("link"): j for j in root.findall("joint")}
-    chain, link = [], ee_link
-    if link not in {l.get("name") for l in root.findall("link")}:
-        raise ValueError(f"ee_link {ee_link} is not a link of {urdf_path}")
+    links = {l.get("name") for l in root.findall("link")}
+    ees, bases = [], set()
+    for ee in ee_links:
+        if ee not in links:
+            raise ValueError(f"end effector {ee} is not a link of {urdf_path}")
+        base, chain = _chain(by_child, ee)
+        bases.add(base)
+        ees.append({"name": ee, "chain": chain})
+    if len(bases) != 1:
+        raise ValueError(f"end effectors hang from different roots: {sorted(bases)}")
+    return {"base": bases.pop(), "ees": ees}
+
+
+def _chain(by_child, link):
+    chain = []
     while link in by_child:
         j = by_child[link]
         o = j.find("origin")
@@ -26,7 +38,7 @@ def chain_from_urdf(urdf_path: str, ee_link: str) -> dict:
                       "rpy": _vec(o.get("rpy") if o is not None else None),
                       "axis": _vec(a.get("xyz") if a is not None else "1 0 0")})
         link = j.find("parent").get("link")
-    return {"base": link, "ee": ee_link, "chain": chain[::-1]}
+    return link, chain[::-1]
 
 
 def _rpy(r, p, y):
@@ -44,9 +56,13 @@ def _axis_angle(axis, q):
 
 
 def fk(kin: dict, q_by_name: dict) -> np.ndarray:
-    """End-effector position in the base link frame."""
+    """End-effector positions in the base link frame, concatenated: [x1 y1 z1 x2 y2 z2 ...]."""
+    return np.concatenate([_fk(e["chain"], q_by_name) for e in kin["ees"]])
+
+
+def _fk(chain, q_by_name):
     R, p = np.eye(3), np.zeros(3)
-    for j in kin["chain"]:
+    for j in chain:
         p = p + R @ np.asarray(j["xyz"])
         R = R @ _rpy(*j["rpy"])
         q = q_by_name.get(j["joint"], 0.0)

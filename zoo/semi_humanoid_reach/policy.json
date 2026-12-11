@@ -1,0 +1,481 @@
+{
+ "format": 1,
+ "robot_class": "semi_humanoid",
+ "task": "bimanual_reach",
+ "urdf_sha256": "823871c70e918ae2c9104a397bc19cdf3f2fea31d42d666addd7607c6d60df82",
+ "joints": [
+  "torso_yaw",
+  "left_shoulder_pitch",
+  "left_shoulder_roll",
+  "left_shoulder_yaw",
+  "left_elbow",
+  "right_shoulder_pitch",
+  "right_shoulder_roll",
+  "right_shoulder_yaw",
+  "right_elbow"
+ ],
+ "control_hz": 50,
+ "action": {
+  "type": "position",
+  "mode": "integrate",
+  "scale": 0.05,
+  "clip": 1.0,
+  "size": 9
+ },
+ "pd": {
+  "kp": [
+   150.0,
+   60.0,
+   60.0,
+   20.0,
+   30.0,
+   60.0,
+   60.0,
+   20.0,
+   30.0
+  ],
+  "kd": [
+   10.0,
+   3.0,
+   3.0,
+   0.5,
+   1.0,
+   3.0,
+   3.0,
+   0.5,
+   1.0
+  ]
+ },
+ "default_pose": [
+  0.0,
+  -0.5,
+  0.0,
+  0.0,
+  -1.0,
+  -0.5,
+  0.0,
+  0.0,
+  -1.0
+ ],
+ "joint_limits": [
+  [
+   -1.0,
+   1.0
+  ],
+  [
+   -2.5,
+   1.0
+  ],
+  [
+   -0.4,
+   1.6
+  ],
+  [
+   -1.5,
+   1.5
+  ],
+  [
+   -2.4,
+   0.0
+  ],
+  [
+   -2.5,
+   1.0
+  ],
+  [
+   -1.6,
+   0.4
+  ],
+  [
+   -1.5,
+   1.5
+  ],
+  [
+   -2.4,
+   0.0
+  ]
+ ],
+ "effort_limits": [
+  [
+   -40.0,
+   40.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -10.0,
+   10.0
+  ],
+  [
+   -12.0,
+   12.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -10.0,
+   10.0
+  ],
+  [
+   -12.0,
+   12.0
+  ]
+ ],
+ "kinematics": {
+  "base": "stand",
+  "ees": [
+   {
+    "name": "left_hand",
+    "chain": [
+     {
+      "joint": "torso_yaw",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       0.82
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "joint": "left_shoulder_pitch",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.21,
+       0.36
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ]
+     },
+     {
+      "joint": "left_shoulder_roll",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "joint": "left_shoulder_yaw",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "joint": "left_elbow",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       -0.25
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ]
+     },
+     {
+      "joint": "left_hand_fixed",
+      "type": "fixed",
+      "xyz": [
+       0.0,
+       0.0,
+       -0.24
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ]
+     }
+    ]
+   },
+   {
+    "name": "right_hand",
+    "chain": [
+     {
+      "joint": "torso_yaw",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       0.82
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "joint": "right_shoulder_pitch",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       -0.21,
+       0.36
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ]
+     },
+     {
+      "joint": "right_shoulder_roll",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "joint": "right_shoulder_yaw",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "joint": "right_elbow",
+      "type": "revolute",
+      "xyz": [
+       0.0,
+       0.0,
+       -0.25
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ]
+     },
+     {
+      "joint": "right_hand_fixed",
+      "type": "fixed",
+      "xyz": [
+       0.0,
+       0.0,
+       -0.24
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "commands": {
+  "target": {
+   "frame": "base",
+   "unit": "m",
+   "size": 6,
+   "default": [
+    0.28,
+    0.22,
+    1.0,
+    0.28,
+    -0.22,
+    1.0
+   ],
+   "center": [
+    0.28,
+    0.22,
+    1.0,
+    0.28,
+    -0.22,
+    1.0
+   ],
+   "half_extent": [
+    0.08,
+    0.1,
+    0.1,
+    0.08,
+    0.1,
+    0.1
+   ]
+  }
+ },
+ "observation": [
+  {
+   "name": "joint_pos",
+   "size": 9,
+   "unit": "rad",
+   "offset": [
+    0.0,
+    -0.5,
+    0.0,
+    0.0,
+    -1.0,
+    -0.5,
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "joint_vel",
+   "size": 9,
+   "unit": "rad/s",
+   "offset": 0.0,
+   "scale": 0.1
+  },
+  {
+   "name": "ee_pos",
+   "size": 6,
+   "unit": "m",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "target",
+   "size": 6,
+   "unit": "m",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "ee_to_target",
+   "size": 6,
+   "unit": "m",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "joint_target",
+   "size": 9,
+   "unit": "rad",
+   "offset": [
+    0.0,
+    -0.5,
+    0.0,
+    0.0,
+    -1.0,
+    -0.5,
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "last_action",
+   "size": 9,
+   "unit": "1",
+   "offset": 0.0,
+   "scale": 1.0
+  }
+ ]
+}

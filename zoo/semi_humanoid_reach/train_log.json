@@ -1,0 +1,9 @@
+{
+ "steps": 2002944,
+ "minutes": 14.05,
+ "envs": 4,
+ "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+ "cores": 4,
+ "torch": "2.15.0+cpu",
+ "finetuned_from": null
+}

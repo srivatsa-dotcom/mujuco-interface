@@ -6,9 +6,9 @@ import json
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import PointStamped
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
+from std_msgs.msg import Float64MultiArray
 
 
 class Recorder(Node):
@@ -18,7 +18,7 @@ class Recorder(Node):
         self.out = self.declare_parameter("out", "gazebo_run.json").value
         self.settle = self.declare_parameter("settle", 3.0).value
         self.joints = self.sched["joints"]
-        self.pub = self.create_publisher(PointStamped, "/policy_node/target", 10)
+        self.pub = self.create_publisher(Float64MultiArray, "/policy_node/target", 10)
         self.create_subscription(JointState, "/joint_states", self.on_state, 10)
         self.state, self.first, self.t0, self.rows = None, None, None, []
         self.create_timer(1.0 / self.sched["rate_hz"], self.tick)
@@ -32,10 +32,7 @@ class Recorder(Node):
             self.state = ([m.position[idx[j]] for j in self.joints], [m.velocity[idx[j]] for j in self.joints])
 
     def send(self, p):
-        m = PointStamped()
-        m.header.stamp = self.get_clock().now().to_msg()
-        m.point.x, m.point.y, m.point.z = map(float, p)
-        self.pub.publish(m)
+        self.pub.publish(Float64MultiArray(data=[float(v) for v in p]))
 
     def tick(self):
         if self.state is None:

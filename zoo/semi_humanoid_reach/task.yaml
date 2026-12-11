@@ -1,0 +1,24 @@
+# Bimanual reach for examples/semi_humanoid.urdf: each hand reaches its own target.
+# Train: mjpipe train examples/semi_humanoid_reach.yaml --out runs/semi_humanoid_reach
+robot: ../../examples/semi_humanoid.urdf
+class: semi_humanoid
+task: bimanual_reach
+fixed_base: true
+ee_links: [left_hand, right_hand]
+control_hz: 50
+physics_dt: 0.002
+default_pose: {left_shoulder_pitch: -0.5, left_elbow: -1.0, right_shoulder_pitch: -0.5, right_elbow: -1.0}
+action: {type: position, mode: integrate, scale: 0.05}
+pd: {"torso_yaw": [150, 10], ".*_elbow": [30, 1], ".*_shoulder_yaw": [20, 0.5], "*": [60, 3]}
+targets:                  # one box per hand, metres, stand frame
+  - {center: [0.28, 0.22, 1.0], half_extent: [0.08, 0.1, 0.1]}
+  - {center: [0.28, -0.22, 1.0], half_extent: [0.08, 0.1, 0.1]}
+episode_s: 4
+success_m: 0.03
+randomize:
+  friction: [0.8, 1.2]
+  mass: [0.9, 1.1]
+  motor: [0.9, 1.1]
+  latency_steps: [0, 1]
+  obs_noise: {joint_pos: 0.005, joint_vel: 0.05}
+train: {algo: PPO, steps: 2000000, envs: 4}

@@ -85,13 +85,14 @@ mjpipe eval runs/arm6_reach --randomize
 
 `train` uses every core (`--envs`), saves checkpoints, continues with `--resume` and fine-tunes with `--finetune-from zoo/arm6_reach/model.zip`. `export` checks that the ONNX file gives the same actions as PyTorch. `eval` runs the ONNX file, which is what gets deployed, and writes `eval.json`.
 
-To watch a policy, open the site, load the robot, then **Load policy** and choose `policy.onnx` and `policy.json`. The page runs it with onnxruntime-web on the CPU. **6-axis arm with its reach policy** loads the trained one from [`zoo/`](zoo/).
+To watch a policy, open the site, load the robot, then **Load policy** and choose `policy.onnx` and `policy.json`. The page runs it with onnxruntime-web on the CPU. The **6-axis arm** and **two-armed torso** links load trained ones from [`zoo/`](zoo/).
 
 Measured training time:
 
 | Robot, task | Steps | CPU | Time | Result (50 episodes, randomized) |
 |---|---|---|---|---|
 | arm6, reach | 1 M | 4 cores, Intel Xeon 2.3 GHz | 6.3 min | 100% within 3 cm, mean error 4 mm, 0.4 s to reach |
+| semi_humanoid, bimanual reach (9 joints, both hands) | 2 M | 4 cores, Intel Xeon 2.3 GHz | 14.1 min | 100% within 3 cm, mean error 8 mm, 0.4 s to reach |
 
 ### policy.json, the contract
 
@@ -156,7 +157,7 @@ Result in CI for the zoo arm policy (8 targets, 3 s each):
 
 Known difference: Gazebo enforces the URDF joint velocity limits and MuJoCo does not.
 
-`validate` plays the same 8 targets from the same joint state in MuJoCo, and writes `bundle/validate_report.md` and `.json` with pass/fail checks. Leave out `record:=true` to just run the policy, add `gui:=true` to watch it, and send targets with `ros2 topic pub /policy_node/target geometry_msgs/msg/PointStamped`.
+`validate` plays the same 8 targets from the same joint state in MuJoCo, and writes `bundle/validate_report.md` and `.json` with pass/fail checks. Leave out `record:=true` to just run the policy, add `gui:=true` to watch it, and send targets (x y z per end effector, in the base frame) with `ros2 topic pub /policy_node/target std_msgs/msg/Float64MultiArray "{data: [0.3, 0.0, 0.4]}"`.
 
 The policy node is the same for every robot. It reads `policy.json`, subscribes to `/joint_states` and `~/target`, runs the ONNX file with onnxruntime on the CPU at the policy's rate, and publishes joint position targets:
 

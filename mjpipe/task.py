@@ -19,6 +19,8 @@ def load_task(path: str) -> dict:
     t["robot"] = os.path.join(os.path.dirname(os.path.abspath(path)), t["robot"])
     if t.get("class") not in CLASSES:
         raise ValueError(f"class must be one of {CLASSES}, got {t.get('class')!r}")
+    if len(t.get("ee_links", [])) != len(t.get("targets", [])) or not t.get("ee_links"):
+        raise ValueError("ee_links and targets must be lists of the same, non-zero length")
     if t.get("action", {}).get("type") != "position":
         raise ValueError("only position actions are implemented so far")
     return t
@@ -38,7 +40,9 @@ def build(task: dict):
     gains = pd_gains(joints, task["pd"])
     with open(task["robot"], "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
-    n = len(joints)
+    n, k = len(joints), len(task["ee_links"])
+    center = [v for t in task["targets"] for v in t["center"]]
+    half = [v for t in task["targets"] for v in t["half_extent"]]
     policy = {
         "format": 1,
         "robot_class": task["class"], "task": task["task"], "urdf_sha256": sha,
@@ -50,16 +54,16 @@ def build(task: dict):
         "default_pose": default,
         "joint_limits": limits,
         "effort_limits": [model.jnt_actfrcrange[i].tolist() for i in jid],
-        "kinematics": chain_from_urdf(task["robot"], task["ee_link"]),
-        "commands": {"target": {"frame": "base", "unit": "m", "default": task["target"]["center"],
-                                "center": task["target"]["center"], "half_extent": task["target"]["half_extent"]}},
+        "kinematics": chain_from_urdf(task["robot"], task["ee_links"]),
+        # one xyz per end effector, in kinematics.ees order
+        "commands": {"target": {"frame": "base", "unit": "m", "size": 3 * k, "default": center, "center": center, "half_extent": half}},
         # obs = concat((raw[name] - offset) * scale); units are those of raw: rad, rad/s, m
         "observation": [
             {"name": "joint_pos", "size": n, "unit": "rad", "offset": default, "scale": 1.0},
             {"name": "joint_vel", "size": n, "unit": "rad/s", "offset": 0.0, "scale": 0.1},
-            {"name": "ee_pos", "size": 3, "unit": "m", "offset": 0.0, "scale": 1.0},
-            {"name": "target", "size": 3, "unit": "m", "offset": 0.0, "scale": 1.0},
-            {"name": "ee_to_target", "size": 3, "unit": "m", "offset": 0.0, "scale": 1.0},
+            {"name": "ee_pos", "size": 3 * k, "unit": "m", "offset": 0.0, "scale": 1.0},
+            {"name": "target", "size": 3 * k, "unit": "m", "offset": 0.0, "scale": 1.0},
+            {"name": "ee_to_target", "size": 3 * k, "unit": "m", "offset": 0.0, "scale": 1.0},
             {"name": "joint_target", "size": n, "unit": "rad", "offset": default, "scale": 1.0},
             {"name": "last_action", "size": n, "unit": "1", "offset": 0.0, "scale": 1.0},
         ],

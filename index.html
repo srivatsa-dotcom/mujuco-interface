@@ -188,7 +188,7 @@ footer a { color: inherit; }
       <button class="btn" id="bTarget" hidden>New target</button>
       <button class="btn" id="bPolicyStop" hidden>Stop policy</button>
     </div>
-    <p class="hint" id="policyInfo">A trained policy from mjpipe: policy.onnx with its policy.json, or a .zip of both. Or try the <button class="link" id="bSamplePolicy">6-axis arm with its reach policy</button>.</p>
+    <p class="hint" id="policyInfo">A trained policy from mjpipe: policy.onnx with its policy.json, or a .zip of both. Or try a trained one: the <button class="link" data-policy="arm6_reach" data-robot="arm6.urdf">6-axis arm</button> or the <button class="link" data-policy="semi_humanoid_reach" data-robot="semi_humanoid.urdf">two-armed torso</button>.</p>
     <input type="file" id="policyInput" multiple accept=".onnx,.json,.zip">
   </section>
 
