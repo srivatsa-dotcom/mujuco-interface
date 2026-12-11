@@ -130,6 +130,6 @@ def load_model(urdf_path: str, pd_spec: dict, fixed: bool = True) -> tuple[mujoc
     """Compile the training scene. Returns the model, its MJCF (with absolute mesh paths) and the lift used."""
     robot_xml, lift = robot_mjcf(urdf_path)
     m0 = mujoco.MjModel.from_xml_string(robot_xml)
-    joints = [m0.joint(i).name for i in range(m0.njnt) if m0.jnt_type[i] in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE)]
+    joints = [m0.joint(i).name for i in range(m0.njnt) if int(m0.jnt_type[i]) in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE))]
     xml = build_scene(robot_xml, pd_gains(joints, pd_spec), fixed, lift)
     return mujoco.MjModel.from_xml_string(xml), xml, lift

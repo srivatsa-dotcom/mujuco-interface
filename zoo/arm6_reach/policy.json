@@ -1,0 +1,325 @@
+{
+ "format": 1,
+ "robot_class": "arm",
+ "task": "reach",
+ "urdf_sha256": "d05017108d9feac7411fa97b555bd76ff6841fb8afac90598d674d362cc7d673",
+ "joints": [
+  "shoulder_pan",
+  "shoulder_lift",
+  "elbow",
+  "wrist_1",
+  "wrist_2",
+  "wrist_3"
+ ],
+ "control_hz": 50,
+ "action": {
+  "type": "position",
+  "mode": "integrate",
+  "scale": 0.05,
+  "clip": 1.0,
+  "size": 6
+ },
+ "pd": {
+  "kp": [
+   150.0,
+   150.0,
+   150.0,
+   25.0,
+   25.0,
+   25.0
+  ],
+  "kd": [
+   6.0,
+   6.0,
+   6.0,
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ "default_pose": [
+  0.0,
+  0.5,
+  1.2,
+  0.6,
+  0.0,
+  0.0
+ ],
+ "joint_limits": [
+  [
+   -3.14,
+   3.14
+  ],
+  [
+   -2.0,
+   2.0
+  ],
+  [
+   -2.5,
+   2.5
+  ],
+  [
+   -2.0,
+   2.0
+  ],
+  [
+   -3.14,
+   3.14
+  ],
+  [
+   -2.0,
+   2.0
+  ]
+ ],
+ "effort_limits": [
+  [
+   -40.0,
+   40.0
+  ],
+  [
+   -40.0,
+   40.0
+  ],
+  [
+   -25.0,
+   25.0
+  ],
+  [
+   -8.0,
+   8.0
+  ],
+  [
+   -8.0,
+   8.0
+  ],
+  [
+   -5.0,
+   5.0
+  ]
+ ],
+ "kinematics": {
+  "base": "base_link",
+  "ee": "ee_link",
+  "chain": [
+   {
+    "joint": "shoulder_pan",
+    "type": "revolute",
+    "xyz": [
+     0.0,
+     0.0,
+     0.1
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   {
+    "joint": "shoulder_lift",
+    "type": "revolute",
+    "xyz": [
+     0.0,
+     0.0,
+     0.1
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   {
+    "joint": "elbow",
+    "type": "revolute",
+    "xyz": [
+     0.0,
+     0.0,
+     0.3
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   {
+    "joint": "wrist_1",
+    "type": "revolute",
+    "xyz": [
+     0.0,
+     0.0,
+     0.25
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   {
+    "joint": "wrist_2",
+    "type": "revolute",
+    "xyz": [
+     0.0,
+     0.0,
+     0.06
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   {
+    "joint": "wrist_3",
+    "type": "revolute",
+    "xyz": [
+     0.0,
+     0.0,
+     0.06
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   {
+    "joint": "ee_fixed",
+    "type": "fixed",
+    "xyz": [
+     0.0,
+     0.0,
+     0.04
+    ],
+    "rpy": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   }
+  ]
+ },
+ "commands": {
+  "target": {
+   "frame": "base",
+   "unit": "m",
+   "default": [
+    0.3,
+    0.0,
+    0.4
+   ],
+   "center": [
+    0.3,
+    0.0,
+    0.4
+   ],
+   "half_extent": [
+    0.12,
+    0.2,
+    0.12
+   ]
+  }
+ },
+ "observation": [
+  {
+   "name": "joint_pos",
+   "size": 6,
+   "unit": "rad",
+   "offset": [
+    0.0,
+    0.5,
+    1.2,
+    0.6,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "joint_vel",
+   "size": 6,
+   "unit": "rad/s",
+   "offset": 0.0,
+   "scale": 0.1
+  },
+  {
+   "name": "ee_pos",
+   "size": 3,
+   "unit": "m",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "target",
+   "size": 3,
+   "unit": "m",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "ee_to_target",
+   "size": 3,
+   "unit": "m",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "joint_target",
+   "size": 6,
+   "unit": "rad",
+   "offset": [
+    0.0,
+    0.5,
+    1.2,
+    0.6,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "last_action",
+   "size": 6,
+   "unit": "1",
+   "offset": 0.0,
+   "scale": 1.0
+  }
+ ]
+}

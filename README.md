@@ -55,6 +55,52 @@ Set the topic names at the top of the script to match your controllers. Then run
 
 How closely the real robot matches depends on how well the URDF's masses, limits and joint names match the real one. Try a slow run first (`SPEED = 0.5` in the script) with the emergency stop in reach.
 
+## Train a policy (mjpipe, CPU only)
+
+`mjpipe` trains a policy for your robot in MuJoCo and exports it as `policy.onnx` plus `policy.json`. Everything runs on the CPU: no GPU, CUDA or JAX.
+
+Install it with the CPU build of PyTorch (Python 3.10 or newer):
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+```bash
+pip install -e ".[train,test]"
+```
+
+Train, export and evaluate the 6-axis arm reaching for targets:
+
+```bash
+mjpipe train examples/arm6_reach.yaml --out runs/arm6_reach
+```
+
+```bash
+mjpipe export runs/arm6_reach
+```
+
+```bash
+mjpipe eval runs/arm6_reach --randomize
+```
+
+`train` uses every core (`--envs`), saves checkpoints, continues with `--resume` and fine-tunes with `--finetune-from zoo/arm6_reach/model.zip`. `export` checks that the ONNX file gives the same actions as PyTorch. `eval` runs the ONNX file, which is what gets deployed, and writes `eval.json`.
+
+To watch a policy, open the site, load the robot, then **Load policy** and choose `policy.onnx` and `policy.json`. The page runs it with onnxruntime-web on the CPU. **6-axis arm with its reach policy** loads the trained one from [`zoo/`](zoo/).
+
+Measured training time:
+
+| Robot, task | Steps | CPU | Time | Result (50 episodes, randomized) |
+|---|---|---|---|---|
+| arm6, reach | 1 M | 4 cores, Intel Xeon 2.3 GHz | 6.3 min | 100% within 3 cm, mean error 4 mm, 0.4 s to reach |
+
+### policy.json, the contract
+
+Everything after training reads only `policy.json`: the joint names in order, each observation term with its unit, offset and scale, the action type, scale and clipping, the control rate, PD gains, default pose, joint limits, the kinematic chain to the end effector, the robot class and task, and the SHA-256 of the URDF it was trained on.
+
+The observation is built by one function, [`mjpipe/obs.py`](mjpipe/obs.py), in training and on the robot. [`js/policy.js`](js/policy.js) is its port for the browser. Tests check that all of them give the same vector for the same state: `tests/test_obs.py` (training env vs. a ROS `JointState` in any joint order) and `tests/policy.test.js` (browser vs. Python).
+
+Actions are joint position targets: each step adds `action × scale` to the previous target, clipped to the joint limits. A zero action holds the pose.
+
 ## What it supports
 
 | | |
@@ -80,7 +126,7 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
-The tests run the sample robots through real MuJoCo in every world:
+The site's tests run the sample robots through real MuJoCo in every world:
 
 ```bash
 npm install
@@ -89,6 +135,8 @@ npm install
 ```bash
 npm test
 ```
+
+The Python tests (`pytest`) need the install above and Node.js, because they compare the training scene with the site's.
 
 To check a downloaded scene with the MuJoCo Python package (`pip install mujoco`):
 

@@ -23,6 +23,7 @@ def test_pd_gains_patterns():
 def test_python_scene_equals_website_scene():
     spec = {"*": [100, 5], "wrist_.*": [20, 1]}
     m_py, _, lift = load_model(URDF, spec)
+    assert m_py.nu == 6
     _, lift2 = robot_mjcf(URDF)
     assert lift == lift2
     pd = {m_py.actuator(i).name: [float(m_py.actuator_gainprm[i, 0]), float(-m_py.actuator_biasprm[i, 2])] for i in range(m_py.nu)}

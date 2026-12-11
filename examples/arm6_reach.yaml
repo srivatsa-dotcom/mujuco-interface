@@ -1,0 +1,21 @@
+# Reach task for examples/arm6.urdf. Train: mjpipe train examples/arm6_reach.yaml
+robot: arm6.urdf          # relative to this file
+class: arm                # arm | semi_humanoid | humanoid
+task: reach
+fixed_base: true
+ee_link: ee_link
+control_hz: 50
+physics_dt: 0.002
+default_pose: {shoulder_lift: 0.5, elbow: 1.2, wrist_1: 0.6}   # radians, others 0
+action: {type: position, mode: integrate, scale: 0.05}        # q_target = clip(q_target + a * scale, limits)
+pd: {"*": [150, 6], "wrist_.*": [25, 1]}                       # joint regex -> [kp, kd]
+target: {center: [0.3, 0.0, 0.4], half_extent: [0.12, 0.2, 0.12]}   # metres, base_link frame
+episode_s: 4
+success_m: 0.03
+randomize:
+  friction: [0.8, 1.2]
+  mass: [0.9, 1.1]
+  motor: [0.9, 1.1]       # kp and kd scale
+  latency_steps: [0, 1]
+  obs_noise: {joint_pos: 0.005, joint_vel: 0.05}
+train: {algo: PPO, steps: 1000000, envs: 4}

@@ -1,0 +1,12 @@
+{
+ "episodes": 50,
+ "randomized": false,
+ "success_rate": 1.0,
+ "final_distance_m": {
+  "mean": 0.0019820593292727683,
+  "p95": 0.002964086142411748
+ },
+ "time_to_reach_s": 0.3984,
+ "mean_action_change": 0.009953520734950871,
+ "joint_limit_steps": 122
+}

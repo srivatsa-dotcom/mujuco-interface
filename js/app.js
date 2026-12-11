@@ -6,6 +6,7 @@ import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { unzipSync, zipSync } from 'fflate';
 import { prepareUrdf, prepareWorld, buildScene, meshFormat, WORLDS } from './robot.js';
+import { rawTerms, buildObs, actionToTarget } from './policy.js';
 import { parseTask, schedule, targetsAt, rosScript } from './task.js';
 
 const MUJOCO_URL = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.1.0/mujoco.js';
@@ -20,6 +21,7 @@ let sim = null;               // { model, data, controls, meshes, nRobotBodies }
 let running = true, world = 'empty', fixed = true, runId = 0;   // world: a WORLDS key, or the custom world object
 let task = null;              // the chat task playing now: { sched, t0, text }
 let lastTask = null;          // the last task that finished, for the ROS 2 export
+let pol = null;               // the trained policy playing: see loadPolicy
 let customWorld = null;        // { name, xml, files, bytes } from the world file the user chose
 
 // ------------------------------------------------------------------ 3D view (z is up, like MuJoCo)
@@ -196,7 +198,8 @@ renderer.setAnimationLoop(now => {
   last = now;
   if (sim && running) {
     const end = sim.data.time + dt;
-    try { while (sim.data.time < end) { if (task) playTask(); sim.mj.mj_step(sim.model, sim.data); } }
+    if (pol) policyStep(end);
+    else try { while (sim.data.time < end) { if (task) playTask(); sim.mj.mj_step(sim.model, sim.data); } }
     catch (e) { running = false; showError('The simulation stopped: ' + e.message); }
     if (!Array.from(sim.data.qpos).every(Number.isFinite)) { running = false; showError('The simulation became unstable. Press Reset, or try a fixed base.'); }
     syncMeshes();
@@ -220,7 +223,7 @@ async function expand(list) {
   const next = new Map();
   for (const [path, f] of list) {
     if (/\.zip$/i.test(path)) {
-      const z = unzipSync(new Uint8Array(await f.arrayBuffer()));
+      const z = unzipSync(await bytesOf(f));
       for (const [p, bytes] of Object.entries(z)) if (!p.endsWith('/') && !p.startsWith('__MACOSX/')) next.set(p, bytes);
     } else next.set(path, f);
   }
@@ -230,6 +233,7 @@ async function addFiles(list) {
   const next = await expand(list);
   const urdfs = [...next.keys()].filter(isUrdf);
   if (!urdfs.length && [...next.keys()].some(p => /\.xml$/i.test(p))) return pickWorld(list);   // a world file was dropped
+  if (!urdfs.length && [...next.keys()].some(p => /\.onnx$/i.test(p))) return loadPolicy(list);   // a policy was dropped
   if (!urdfs.length) {
     const xacro = [...next.keys()].find(p => /\.xacro$/i.test(p));
     return showError(xacro ? `${xacro} is a xacro file. Turn it into a URDF first: xacro ${xacro.split('/').pop()} > robot.urdf` : 'No .urdf file found. Choose a .urdf file, the robot\'s folder, or a .zip of it.');
@@ -283,6 +287,7 @@ function convertMesh(path, bytes) {
 // ------------------------------------------------------------------ robot -> MuJoCo
 async function loadRobot(urdfPath) {
   const id = ++runId;
+  if (pol) stopPolicy(false);
   setBusy('Loading MuJoCo…');
   try {
     const mj = await mjReady.catch(() => { throw new Error('MuJoCo could not be downloaded. Check your connection and reload the page.'); });
@@ -340,12 +345,14 @@ async function buildSim() {
   if (!robot) return;
   const mj = await mjReady;
   if (typeof world === 'object') for (const [as, b] of Object.entries(world.bytes)) mj.FS.writeFile(`${robot.dir}/${as}`, b);
-  const s = buildScene(robot.robotXml, { world, fixed, lift: robot.lift });
+  const pd = pol && Object.fromEntries(pol.json.joints.map((j, i) => [j, [pol.json.pd.kp[i], pol.json.pd.kd[i]]]));
+  const s = buildScene(robot.robotXml, { world, fixed, lift: robot.lift, pd });
   mj.FS.writeFile(robot.dir + '/scene.xml', s.xml);
   const model = compile(mj, robot.dir + '/scene.xml', 'scene');
   if (sim) { sim.data.delete(); sim.model.delete(); }
   sim = { mj, model, data: new mj.MjData(model), controls: s.controls, xml: s.xml, nRobotBodies: robot.nRobotBodies };
   sim.meshes = buildMeshes(model);
+  if (pol) bindPolicy();
   reset();
   renderJoints();
   hideError();
@@ -357,9 +364,135 @@ function reset() {
   sim.mj.mj_forward(sim.model, sim.data);
   sim.followed = null;
   task = null;                                    // a reset or a new scene ends the task
+  if (pol) policyReset();
   syncMeshes();
   updateBar();
 }
+
+// ------------------------------------------------------------------ policy player: policy.onnx + policy.json from mjpipe
+// The scene gets the policy's PD gains (buildScene pd), and every 1/control_hz s of sim time the policy sees the
+// observation js/policy.js builds (the same as in training) and sets the joint targets.
+const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs';   // CPU (wasm) build
+const ortReady = () => import(ORT_URL).then(ort => {
+  ort.env.wasm.wasmPaths = ORT_URL.replace(/[^/]+$/, '');
+  ort.env.wasm.numThreads = 1;                    // GitHub Pages is not cross-origin isolated: no wasm threads
+  return ort;
+});
+
+async function loadPolicy(list) {
+  if (!robot) throw new Error('Load the robot first, then its policy.');
+  const all = await expand(list);
+  const find = re => [...all.keys()].find(p => re.test(p));
+  const jp = find(/(^|\/)policy\.json$/i) || find(/\.json$/i), op = find(/\.onnx$/i);
+  if (!jp || !op) throw new Error('A policy needs both policy.onnx and policy.json.');
+  const json = JSON.parse(new TextDecoder().decode(await bytesOf(all.get(jp))));
+  if (json.format !== 1 || !Array.isArray(json.joints) || !Array.isArray(json.observation)) throw new Error(`${jp} is not an mjpipe policy.json.`);
+  const ctrlJoints = new Set(robotJointNames());
+  const missing = json.joints.filter(j => !ctrlJoints.has(j));
+  if (missing.length) throw new Error(`This policy is for another robot: ${robot.name} has no joint ${missing.join(', ')}.`);
+  if (pol) stopPolicy(false);
+  setBusy('Loading the policy…');
+  try {
+    const ort = await ortReady().catch(() => { throw new Error('The policy runtime could not be downloaded. Check your connection and reload the page.'); });
+    const session = await ort.InferenceSession.create(await bytesOf(all.get(op)), { executionProviders: ['wasm'] });
+    const n = json.observation.reduce((s, t) => s + t.size, 0);
+    const c = json.commands?.target;
+    pol = { ort, session, json, n, target: c ? [...c.default] : [0, 0, 0], range: c?.center && c.half_extent ? c : null, ctrl: null };
+    if (json.robot_class !== 'humanoid') setFixed(true);
+    await buildSim();
+  } catch (e) { pol = null; throw e; } finally { setBusy(null); }
+  running = true;
+  $('#joints').classList.add('locked');
+  $('#bTarget').hidden = !pol.range;
+  $('#bPolicyStop').hidden = false;
+  $('#policyInfo').textContent = `Playing ${json.task} for ${json.robot_class} at ${json.control_hz} Hz.`;
+  say('robot', `Policy loaded: ${json.task}, ${json.joints.length} joints at ${json.control_hz} Hz.` + (pol.range ? ' Press “New target” to move the goal.' : ''));
+}
+function robotJointNames() {
+  return [...new DOMParser().parseFromString(robot.robotXml, 'text/xml').getElementsByTagName('joint')].map(j => j.getAttribute('name'));
+}
+// After buildSim: where each policy joint lives in qpos/qvel/ctrl.
+function bindPolicy() {
+  const m = sim.model, mj = sim.mj, J = mj.mjtObj.mjOBJ_JOINT.value;
+  const ids = pol.json.joints.map(j => mj.mj_name2id(m, J, j));
+  pol.qadr = ids.map(i => m.jnt_qposadr[i]);
+  pol.vadr = ids.map(i => m.jnt_dofadr[i]);
+  pol.ctrl = pol.json.joints.map(j => sim.controls.findIndex(c => c.name === j));
+  pol.base = mj.mj_name2id(m, mj.mjtObj.mjOBJ_BODY.value, pol.json.kinematics.base);
+  if (pol.ctrl.includes(-1) || pol.base < 0) throw new Error('The scene does not match policy.json.');
+  pol.substeps = Math.max(1, Math.round(1 / (pol.json.control_hz * m.opt.timestep)));
+  if (!pol.marker) {
+    pol.marker = new THREE.Mesh(new THREE.SphereGeometry(0.02, 20, 12), new THREE.MeshStandardMaterial({ color: 0xd2b48c, emissive: 0x6b4f2a }));
+    scene.add(pol.marker);
+  }
+}
+function policyReset() {
+  const d = sim.data, p = pol.json;
+  p.default_pose.forEach((v, i) => { d.qpos[pol.qadr[i]] = v; d.qvel[pol.vadr[i]] = 0; d.ctrl[pol.ctrl[i]] = v; });
+  sim.mj.mj_forward(sim.model, sim.data);
+  pol.jointTarget = [...p.default_pose];
+  pol.lastAction = p.joints.map(() => 0);
+  pol.nextT = d.time;
+  pol.busy = false;
+  placeMarker();
+}
+function placeMarker() {
+  if (!pol?.marker) return;
+  const d = sim.data, b = pol.base, R = d.xmat.subarray(9 * b, 9 * b + 9), t = pol.target;
+  pol.marker.position.set(...[0, 1, 2].map(i => d.xpos[3 * b + i] + R[3 * i] * t[0] + R[3 * i + 1] * t[1] + R[3 * i + 2] * t[2]));
+}
+// Run physics up to sim time `end`, asking the policy for new joint targets every control period.
+async function policyStep(end) {
+  if (pol.busy) return;
+  pol.busy = true;
+  const me = pol, s = sim;
+  try {
+    while (s.data.time < end) {
+      if (s.data.time >= me.nextT - 1e-9) {
+        const q = me.qadr.map(a => s.data.qpos[a]), qd = me.vadr.map(a => s.data.qvel[a]);
+        const obs = buildObs(me.json, rawTerms(me.json, q, qd, me.target, me.lastAction, me.jointTarget));
+        const out = await me.session.run({ obs: new me.ort.Tensor('float32', obs, [1, me.n]) });
+        if (pol !== me || sim !== s) return;      // stopped or rebuilt while the policy was thinking
+        const a = Array.from(out.action.data, v => Math.min(1, Math.max(-1, v)));
+        me.jointTarget = actionToTarget(me.json, a, me.jointTarget);
+        me.lastAction = a;
+        me.jointTarget.forEach((v, i) => { s.data.ctrl[me.ctrl[i]] = v; });
+        me.nextT += 1 / me.json.control_hz;
+      }
+      for (let k = 0; k < me.substeps && s.data.time < me.nextT - 1e-9; k++) s.mj.mj_step(s.model, s.data);
+    }
+  } catch (e) { running = false; showError('The policy stopped: ' + friendly(e)); }
+  finally { if (pol === me) me.busy = false; }
+}
+function newTarget() {
+  if (!pol?.range) return;
+  pol.target = pol.range.center.map((c, i) => c + (Math.random() * 2 - 1) * pol.range.half_extent[i]);
+  placeMarker();
+}
+function stopPolicy(rebuild = true) {
+  if (pol?.marker) { scene.remove(pol.marker); pol.marker.geometry.dispose(); pol.marker.material.dispose(); }
+  pol = null;
+  $('#joints').classList.remove('locked');
+  $('#bTarget').hidden = $('#bPolicyStop').hidden = true;
+  $('#policyInfo').textContent = 'Policy stopped. The joints are yours again.';
+  if (rebuild && robot) buildSim().catch(e => showError(friendly(e)));
+}
+$('#bPolicy').onclick = () => $('#policyInput').click();
+$('#policyInput').onchange = e => {
+  const l = Array.from(e.target.files, f => [f.name, f]);
+  e.target.value = '';
+  if (l.length) loadPolicy(l).catch(err => showError(friendly(err)));
+};
+$('#bTarget').onclick = newTarget;
+$('#bPolicyStop').onclick = () => stopPolicy();
+$('#bSamplePolicy').onclick = async () => {
+  try {
+    const get = async p => { const r = await fetch(p); if (!r.ok) throw new Error(`Could not load the sample (${r.status}).`); return new Uint8Array(await r.arrayBuffer()); };
+    await addFiles([['arm6.urdf', await get('examples/arm6.urdf')]]);
+    await loadPolicy([['policy.json', await get('zoo/arm6_reach/policy.json')], ['policy.onnx', await get('zoo/arm6_reach/policy.onnx')]]);
+    newTarget();
+  } catch (e) { showError(friendly(e)); }
+};
 
 // ------------------------------------------------------------------ panel
 function setBusy(msg) {
@@ -400,6 +533,7 @@ function runTask(text) {
   const byName = Object.fromEntries(sim.controls.map(c => [c.name, c]));
   say('robot', steps.map((s, i) => `${i + 1}. ` + (Object.keys(s.targets).length
     ? Object.entries(s.targets).map(([n, v]) => `${n} → ${fmt(byName[n], v)}`).join(', ') : 'wait') + ` (${s.duration} s)`).join('\n'));
+  if (pol) stopPolicy();
   task = { sched: schedule(steps, sim.controls, Array.from(sim.data.ctrl)), t0: sim.data.time, text, lastSync: 0 };
   running = true;
   updateBar();

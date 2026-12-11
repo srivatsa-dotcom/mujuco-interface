@@ -74,6 +74,8 @@ details ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
 .seg input { position: absolute; opacity: 0; }
 .seg label:has(input:checked) { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,.3); font-weight: 500; }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+#policyRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.joints.locked { opacity: .5; pointer-events: none; }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
 
 .joints { display: flex; flex-direction: column; gap: 12px; }
@@ -179,8 +181,19 @@ footer a { color: inherit; }
     <p class="hint">Fixed bolts the robot to the floor, like an arm. Free lets it fall, roll and drive.</p>
   </section>
 
+  <section>
+    <h2>3 · Policy</h2>
+    <div class="row" id="policyRow">
+      <button class="btn needs-robot" id="bPolicy" disabled>Load policy</button>
+      <button class="btn" id="bTarget" hidden>New target</button>
+      <button class="btn" id="bPolicyStop" hidden>Stop policy</button>
+    </div>
+    <p class="hint" id="policyInfo">A trained policy from mjpipe: policy.onnx with its policy.json, or a .zip of both. Or try the <button class="link" id="bSamplePolicy">6-axis arm with its reach policy</button>.</p>
+    <input type="file" id="policyInput" multiple accept=".onnx,.json,.zip">
+  </section>
+
   <section class="grow">
-    <h2>3 · Joints <button class="link needs-robot" id="bCenter" disabled>Center all</button></h2>
+    <h2>4 · Joints <button class="link needs-robot" id="bCenter" disabled>Center all</button></h2>
     <div class="joints" id="joints"><p class="muted">Load a robot to move its joints.</p></div>
   </section>
 
