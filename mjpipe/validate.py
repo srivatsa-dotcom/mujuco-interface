@@ -16,11 +16,11 @@ THRESHOLDS = {"gazebo_success_rate_min": 0.75, "success_rate_drop_max": 0.125,
               "gazebo_final_distance_mean_max_m": 0.05, "ee_path_rms_diff_max_m": 0.05}
 
 
-def run_mujoco(run: str, sched: dict, q0) -> dict:
+def run_mujoco(run: str, sched: dict, q0, qd0=None) -> dict:
     task = load_task(os.path.join(run, "task.yaml"))
     env = MjEnv(task, randomize=False)
     sess = ort.InferenceSession(os.path.join(run, "policy.onnx"), providers=["CPUExecutionProvider"])
-    obs, _ = env.reset(options={"q": q0, "target": sched["targets"][0]})
+    obs, _ = env.reset(options={"q": q0, "qd": qd0 if qd0 is not None else np.zeros(len(q0)), "target": sched["targets"][0]})
     per = round(sched["segment_s"] * sched["rate_hz"])
     t, q, qd = [], [], []
     for k in range(per * len(sched["targets"])):
@@ -30,7 +30,7 @@ def run_mujoco(run: str, sched: dict, q0) -> dict:
         env.step(a)                            # episode length does not apply here: we drive the env directly
         qq, vv = env.joint_state()
         t.append((k + 1) / sched["rate_hz"]); q.append(qq.tolist()); qd.append(vv.tolist())
-    return {"source": "mujoco", "q0": list(q0), "t": t, "q": q, "qd": qd}
+    return {"source": "mujoco", "q0": list(q0), "qd0": list(qd0) if qd0 is not None else None, "t": t, "q": q, "qd": qd}
 
 
 def metrics(policy: dict, sched: dict, traj: dict, success_m: float) -> dict:
@@ -59,7 +59,7 @@ def validate(run: str, bundle: str, out: str | None = None) -> dict:
     with open(os.path.join(bundle, "gazebo_run.json")) as f:
         gz = json.load(f)
     success_m = load_task(os.path.join(run, "task.yaml"))["success_m"]
-    mj = run_mujoco(run, sched, gz["q0"])
+    mj = run_mujoco(run, sched, gz["q0"], gz.get("qd0"))
     a, b = metrics(policy, sched, mj, success_m), metrics(policy, sched, gz, success_m)
     # compare on MuJoCo's time grid, inside the time Gazebo covered
     keep = a["t"] <= b["t"][-1]

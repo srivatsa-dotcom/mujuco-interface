@@ -81,6 +81,8 @@ class MjEnv(gym.Env):
         q0 = np.asarray(o["q"]) if "q" in o else np.asarray(self.policy["default_pose"]) + self.np_random.uniform(-0.1, 0.1, len(self.qadr))
         self.data.qpos[self.qadr] = q0
         self.data.ctrl[:] = self.joint_target = q0
+        if "qd" in o:
+            self.data.qvel[self.vadr] = o["qd"]
         mujoco.mj_forward(self.model, self.data)
         self.target = np.asarray(o["target"]) if "target" in o else self.sample_target()
         self.last_action = np.zeros(len(self.qadr))
