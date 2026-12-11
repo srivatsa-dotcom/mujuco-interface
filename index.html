@@ -100,6 +100,21 @@ main { position: relative; min-width: 0; }
 [hidden] { display: none !important; }
 body.panel-closed { grid-template-columns: 1fr; }
 body.panel-closed aside { display: none; }
+#bChat { position: absolute; top: 12px; right: 12px; padding: 7px; z-index: 1; }
+.chat { position: absolute; top: 12px; right: 12px; bottom: 80px; width: 340px; z-index: 2; display: flex; flex-direction: column; background: rgba(16,31,66,.97); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.chat header { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.chat .del { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+.chat .del:hover { color: var(--text); background: var(--surface); }
+#chatLog { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+#chatLog li { white-space: pre-wrap; padding: 8px 10px; border-radius: 10px; max-width: 92%; }
+#chatLog .robot { background: var(--surface); align-self: flex-start; }
+#chatLog .me { background: var(--accent); color: var(--on-accent); align-self: flex-end; }
+#chatLog .error { background: var(--danger-soft); color: var(--danger); align-self: flex-start; }
+#chatForm { padding: 10px 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+#chatForm textarea { resize: vertical; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; }
+#chatForm .row { display: flex; justify-content: space-between; gap: 8px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 760px) { .chat { left: 12px; width: auto; } }
 #bPanel { position: absolute; top: 12px; left: 12px; padding: 7px; z-index: 1; }
 #savedWorlds h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 0 4px; }
 #savedList { list-style: none; margin: 0; padding: 0; font-size: 13px; }
@@ -174,6 +189,25 @@ footer a { color: inherit; }
 
 <main>
   <div id="view"></div>
+  <button class="btn" id="bChat" aria-expanded="true" aria-controls="chat" title="Tell the robot what to do" aria-label="Show or hide the task chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
+  <section class="chat" id="chat" aria-label="Task chat">
+    <header><strong>Tell the robot what to do</strong><button class="del" id="bChatClose" aria-label="Close the task chat">×</button></header>
+    <ol id="chatLog" aria-live="polite">
+      <li class="robot">One step per line, or separate steps with commas. For example:
+elbow to 45
+shoulder pitch to 30 and elbow to -60 in 3 s
+wheel to 5, wait 2, stop
+home</li>
+    </ol>
+    <form id="chatForm">
+      <label class="sr" for="chatText">Task</label>
+      <textarea id="chatText" rows="2" placeholder="elbow to 45, wait 1, home"></textarea>
+      <div class="row">
+        <button class="btn" type="button" id="bExport" disabled title="A Python script that plays the last task on the real robot with ROS 2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export ROS 2 script</button>
+        <button class="btn primary" type="submit">Run</button>
+      </div>
+    </form>
+  </section>
   <button class="btn" id="bPanel" aria-expanded="true" aria-controls="panel" title="Hide panel" aria-label="Hide or show the panel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
   <div id="empty"><div><strong>Upload a URDF to start</strong><p>Drop a file or folder anywhere on the page.</p></div></div>
   <div id="busy" hidden role="status"><i></i><span></span></div>

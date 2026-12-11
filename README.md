@@ -30,6 +30,31 @@ Everything runs in your browser. Your files are not uploaded anywhere, and there
 
    The bar under the view has Pause, Reset, Focus robot and *Download MJCF*. The download is a zip of `scene.xml` and the meshes, which opens in MuJoCo's desktop `simulate` viewer.
 
+## Tell the robot what to do (chat box)
+
+The chat box at the top right takes tasks in a simple command language. Put one step per line, or separate steps with commas or "then":
+
+```
+shoulder pitch to 30 and elbow to -60 in 3 s
+wait 1
+wheel to 5          (every joint with "wheel" in its name)
+stop                (all wheel speeds to 0)
+home                (all joints back to the start)
+```
+
+- Angles are in degrees unless you write `rad`. Sliding joints are in metres, or `cm`/`mm`. Wheel joints take speeds.
+- Each step takes 2 s unless you add `in N s`.
+- Values outside the URDF limits are refused, with the allowed range.
+- This is not AI: it understands these commands only, and always does the same thing.
+
+**Export ROS 2 script** saves the last task as a Python script (rclpy) for the real robot. It sends the same waypoints at the same times:
+- arm joints as a `JointTrajectory`, to a ros2_control joint_trajectory_controller;
+- wheel speeds to a forward_command_controller.
+
+Set the topic names at the top of the script to match your controllers. Then run it on the robot's computer.
+
+How closely the real robot matches depends on how well the URDF's masses, limits and joint names match the real one. Try a slow run first (`SPEED = 0.5` in the script) with the emergency stop in reach.
+
 ## What it supports
 
 | | |

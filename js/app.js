@@ -6,6 +6,7 @@ import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { unzipSync, zipSync } from 'fflate';
 import { prepareUrdf, prepareWorld, buildScene, meshFormat, WORLDS } from './robot.js';
+import { parseTask, schedule, targetsAt, rosScript } from './task.js';
 
 const MUJOCO_URL = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.1.0/mujoco.js';
 const $ = s => document.querySelector(s);
@@ -17,6 +18,8 @@ let files = new Map();        // path -> File | Uint8Array, everything the user 
 let robot = null;             // { name, dir, robotXml, lift, warnings, links, joints }
 let sim = null;               // { model, data, controls, meshes, nRobotBodies }
 let running = true, world = 'empty', fixed = true, runId = 0;   // world: a WORLDS key, or the custom world object
+let task = null;              // the chat task playing now: { sched, t0, text }
+let lastTask = null;          // the last task that finished, for the ROS 2 export
 let customWorld = null;        // { name, xml, files, bytes } from the world file the user chose
 
 // ------------------------------------------------------------------ 3D view (z is up, like MuJoCo)
@@ -193,7 +196,7 @@ renderer.setAnimationLoop(now => {
   last = now;
   if (sim && running) {
     const end = sim.data.time + dt;
-    try { while (sim.data.time < end) sim.mj.mj_step(sim.model, sim.data); }
+    try { while (sim.data.time < end) { if (task) playTask(); sim.mj.mj_step(sim.model, sim.data); } }
     catch (e) { running = false; showError('The simulation stopped: ' + e.message); }
     if (!Array.from(sim.data.qpos).every(Number.isFinite)) { running = false; showError('The simulation became unstable. Press Reset, or try a fixed base.'); }
     syncMeshes();
@@ -353,6 +356,7 @@ function reset() {
   sim.controls.forEach((c, i) => { sim.data.ctrl[i] = c.value; });
   sim.mj.mj_forward(sim.model, sim.data);
   sim.followed = null;
+  task = null;                                    // a reset or a new scene ends the task
   syncMeshes();
   updateBar();
 }
@@ -376,7 +380,63 @@ function showRobot() {
   w.querySelector('summary').textContent = `${robot.warnings.length} ${robot.warnings.length === 1 ? 'note' : 'notes'} about this robot`;
   w.querySelector('ul').replaceChildren(...robot.warnings.map(t => Object.assign(document.createElement('li'), { textContent: t })));
   for (const el of document.querySelectorAll('.needs-robot')) el.disabled = false;
+  lastTask = null;
+  $('#bExport').disabled = true;
+  say('robot', `${robot.name} is ready. Its joints: ${sim.controls.map(c => c.name).join(', ') || 'none'}.`);
 }
+
+// ------------------------------------------------------------------ chat box: tasks in the command language (js/task.js)
+function say(who, text) {
+  const li = Object.assign(document.createElement('li'), { className: who, textContent: text });
+  $('#chatLog').appendChild(li);
+  li.scrollIntoView({ block: 'nearest' });
+}
+const fmt = (c, v) => c.kind === 'angle' ? `${(v * 180 / Math.PI).toFixed(0)}°` : `${+v.toFixed(3)} ${c.kind === 'speed' ? (c.max === 1 ? 'm/s' : 'rad/s') : 'm'}`;
+function runTask(text) {
+  if (!sim) return say('error', 'Load a robot first, then tell it what to do.');
+  say('me', text);
+  let steps;
+  try { steps = parseTask(text, sim.controls); } catch (e) { return say('error', friendly(e)); }
+  const byName = Object.fromEntries(sim.controls.map(c => [c.name, c]));
+  say('robot', steps.map((s, i) => `${i + 1}. ` + (Object.keys(s.targets).length
+    ? Object.entries(s.targets).map(([n, v]) => `${n} → ${fmt(byName[n], v)}`).join(', ') : 'wait') + ` (${s.duration} s)`).join('\n'));
+  task = { sched: schedule(steps, sim.controls, Array.from(sim.data.ctrl)), t0: sim.data.time, text, lastSync: 0 };
+  running = true;
+  updateBar();
+}
+// Called before every physics step: set the actuators to where the plan says they should be now.
+function playTask() {
+  const t = sim.data.time - task.t0;
+  targetsAt(task.sched, t).forEach((v, i) => { sim.data.ctrl[i] = v; });
+  if (t >= task.sched.total) { lastTask = task; $('#bExport').disabled = false; endTask(`Done in ${task.sched.total} s. Export it for the real robot with “Export ROS 2 script”.`); }
+  else if (performance.now() - task.lastSync > 200) { task.lastSync = performance.now(); renderJoints(); }   // show the sliders moving
+}
+function endTask(msg) { task = null; renderJoints(); say('robot', msg); }
+
+$('#chatForm').onsubmit = e => {
+  e.preventDefault();
+  const text = $('#chatText').value.trim();
+  if (text) { runTask(text); $('#chatText').value = ''; }
+};
+$('#chatText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } };
+$('#bExport').onclick = () => {
+  if (!lastTask || !sim) return;
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([rosScript(lastTask.sched, sim.controls, robot.name, lastTask.text)], { type: 'text/x-python' })),
+    download: `${robot.name}_task.py`,
+  });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+function setChat(open) {
+  $('#chat').hidden = !open;
+  $('#bChat').setAttribute('aria-expanded', String(open));
+  try { localStorage.setItem('chatClosed', open ? '' : '1'); } catch {}
+  if (open) $('#chatText').focus({ preventScroll: true });
+}
+$('#bChat').onclick = () => setChat($('#chat').hidden);
+$('#bChatClose').onclick = () => setChat(false);
+try { if (localStorage.getItem('chatClosed')) setChat(false); } catch {}
 
 const icon = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
 const ICON_PLAY = icon('<path d="M7 4.5v15l13-7.5z"/>'), ICON_PAUSE = icon('<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>');
@@ -392,7 +452,7 @@ function renderJoints() {
     const input = row.querySelector('input'), out = row.querySelector('output');
     Object.assign(input, { min: c.min, max: c.max, step: (c.max - c.min) / 500, value: sim.data.ctrl[i] });
     const show = () => { out.textContent = (input.value * k).toFixed(c.kind === 'angle' ? 0 : 2) + (c.kind === 'speed' && c.max === 1 ? ' m/s' : unit); };
-    input.oninput = () => { sim.data.ctrl[i] = +input.value; show(); };
+    input.oninput = () => { if (task) endTask('Stopped: you moved a slider.'); sim.data.ctrl[i] = +input.value; show(); };
     show();
     return row;
   }));

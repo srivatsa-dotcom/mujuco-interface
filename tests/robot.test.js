@@ -96,3 +96,56 @@ test('the rover drives forward when its wheels spin', () => {
   assert.ok(Math.abs(data.qpos[0]) > 0.3, `moved only ${data.qpos[0]} m`);
   data.delete(); model.delete();
 });
+
+// ---------------------------------------------------------------- the chat box's tasks
+const { parseTask, schedule, targetsAt, rosScript } = await import('../js/task.js');
+const armControls = () => compile(read('arm.urdf'), 'empty', true).controls;
+
+test('parseTask reads joints, units, times, groups, wait and home', () => {
+  const c = armControls(), d = Math.PI / 180;
+  const s = parseTask('shoulder pitch to 30 and elbow to -0.5 rad in 3 s\nwait 1, home; base_yaw to 90 then stop', c);
+  assert.deepEqual(s.map(x => x.duration), [3, 1, 2, 2, 0.5]);
+  assert.equal(parseTask('home in 1 s', c)[0].duration, 1);
+  assert.ok(Math.abs(s[0].targets.shoulder_pitch - 30 * d) < 1e-12);
+  assert.equal(s[0].targets.elbow, -0.5);
+  assert.deepEqual(s[1].targets, {});
+  assert.deepEqual(Object.keys(s[2].targets).sort(), ['base_yaw', 'elbow', 'shoulder_pitch', 'wrist']);
+  const rover = compile(read('rover.urdf'), 'empty', false).controls;
+  assert.deepEqual(Object.keys(parseTask('wheel to 5', rover)[0].targets).length, 4);
+});
+
+test('parseTask explains mistakes instead of guessing', () => {
+  const c = armControls();
+  assert.throws(() => parseTask('knee to 45', c), /no joint called “knee”.*Joints: base_yaw/);
+  assert.throws(() => parseTask('elbow to 200', c), /elbow can only go from -138° to 138°/);
+  assert.throws(() => parseTask('dance', c), /don't understand “dance”/);
+  assert.throws(() => parseTask('  ', c), /Type a task/);
+});
+
+test('schedule and targetsAt ramp in straight lines between steps', () => {
+  const c = armControls(), s = schedule(parseTask('elbow to 1 rad in 2 s, wait 1', c), c, c.map(() => 0));
+  assert.equal(s.total, 3);
+  assert.ok(Math.abs(targetsAt(s, 1)[2] - 0.5) < 1e-12);
+  assert.equal(targetsAt(s, 2.5)[2], 1);
+  assert.equal(targetsAt(s, 99)[2], 1);
+});
+
+test('a task played in MuJoCo ends where the exported plan says', () => {
+  const { model, controls } = compile(read('arm.urdf'), 'empty', true), data = new mj.MjData(model);
+  const s = schedule(parseTask('shoulder pitch to 40 and elbow to -60 in 2 s, wrist to 90, wait 1', controls), controls, controls.map(c => c.value));
+  while (data.time < s.total) { targetsAt(s, data.time).forEach((v, i) => { data.ctrl[i] = v; }); mj.mj_step(model, data); }
+  const end = s.points.at(-1).values;
+  for (let i = 0; i < 4; i++) assert.ok(Math.abs(data.qpos[i] - end[i]) < 0.03, `${controls[i].name}: ${data.qpos[i]} vs ${end[i]}`);
+  data.delete(); model.delete();
+});
+
+test('rosScript holds the same waypoints and always stops the wheels', () => {
+  const rover = compile(read('rover.urdf'), 'empty', false).controls;
+  const py = rosScript(schedule(parseTask('wheel to 5 in 1 s, wait 2, stop', rover), rover, rover.map(() => 0)), rover, 'simple_rover', 'wheel to 5 in 1 s, wait 2, stop');
+  assert.match(py, /VELOCITY_JOINTS = \["wheel_fl_joint","wheel_fr_joint","wheel_rl_joint","wheel_rr_joint"\]/);
+  assert.match(py, /\(1, \[5, 5, 5, 5\]\)/);
+  assert.match(py, /\(3.5, \[0, 0, 0, 0\]\)/);
+  assert.match(py, /always stop the wheels/);
+  const arm = armControls();
+  assert.match(rosScript(schedule(parseTask('elbow to 1 rad', arm), arm, arm.map(() => 0)), arm, 'simple_arm', 'x'), /\(2, \[0, 0, 1, 0\]\)/);
+});
