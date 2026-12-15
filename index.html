@@ -77,6 +77,9 @@ details ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
 #policyRow { display: flex; gap: 8px; flex-wrap: wrap; }
 .joints.locked { opacity: .5; pointer-events: none; }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+#trainBox { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+#trainBox input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+#trainBox .row { display: flex; gap: 8px; align-items: center; }
 
 .joints { display: flex; flex-direction: column; gap: 12px; }
 .joint { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
@@ -190,6 +193,16 @@ footer a { color: inherit; }
     </div>
     <p class="hint" id="policyInfo">A trained policy from mjpipe: policy.onnx with its policy.json, or a .zip of both. Or try a trained one: the <button class="link" data-policy="arm6_reach" data-robot="arm6.urdf">6-axis arm</button> or the <button class="link" data-policy="semi_humanoid_reach" data-robot="semi_humanoid.urdf">two-armed torso</button>.</p>
     <input type="file" id="policyInput" multiple accept=".onnx,.json,.zip">
+    <div id="trainBox" hidden>
+      <strong>Train on GitHub</strong>
+      <p class="hint">Training runs on GitHub Actions in your repository (CPU, free for public repositories). Make a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>: only this repository, with <b>Actions</b> and <b>Contents</b> set to Read and write. The token stays in this browser. Your robot files are uploaded to a branch of the repository.</p>
+      <label for="ghRepo">Repository</label>
+      <input id="ghRepo" placeholder="owner/repo" autocomplete="off" spellcheck="false">
+      <label for="ghToken">GitHub token</label>
+      <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      <div class="row"><button class="btn primary" id="bTrain" type="button">Start training</button><button class="link" id="bForget" type="button">Forget token</button></div>
+      <p class="hint" id="trainInfo" aria-live="polite"></p>
+    </div>
   </section>
 
   <section class="grow">
@@ -197,7 +210,7 @@ footer a { color: inherit; }
     <div class="joints" id="joints"><p class="muted">Load a robot to move its joints.</p></div>
   </section>
 
-  <footer>Physics by <a href="https://mujoco.org" target="_blank" rel="noopener">MuJoCo</a>. Your files stay on your computer. <a href="https://github.com/srivatsa-dotcom/mujuco-interface" target="_blank" rel="noopener">Source</a></footer>
+  <footer>Physics by <a href="https://mujoco.org" target="_blank" rel="noopener">MuJoCo</a>. Your files stay on your computer, unless you train on GitHub. <a href="https://github.com/srivatsa-dotcom/mujuco-interface" target="_blank" rel="noopener">Source</a></footer>
 </aside>
 
 <main>
@@ -210,7 +223,8 @@ footer a { color: inherit; }
 elbow to 45
 shoulder pitch to 30 and elbow to -60 in 3 s
 wheel to 5, wait 2, stop
-home</li>
+home
+Walking robots (after training): walk 3 m and jump, turn left 90, stand 2</li>
     </ol>
     <form id="chatForm">
       <label class="sr" for="chatText">Task</label>

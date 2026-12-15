@@ -13,6 +13,15 @@ from .task import load_task
 
 def evaluate(run: str, episodes: int = 50, randomize: bool = False, seed: int = 1000) -> dict:
     task = load_task(os.path.join(run, "task.yaml"))
+    if task.get("task") == "locomotion":
+        from .loco import LocoEnv, evaluate as loco_eval
+        sess = ort.InferenceSession(os.path.join(run, "policy.onnx"), providers=["CPUExecutionProvider"])
+        r = loco_eval(LocoEnv(task, randomize=randomize, seed=seed), lambda o: sess.run(None, {"obs": o[None]})[0][0],
+                      min(episodes, 10), seed)
+        r["randomized"] = randomize
+        with open(os.path.join(run, "eval.json"), "w") as f:
+            json.dump(r, f, indent=1)
+        return r
     env = MjEnv(task, randomize=randomize, seed=seed)
     with open(os.path.join(run, "policy.json")) as f:
         contract = json.load(f)

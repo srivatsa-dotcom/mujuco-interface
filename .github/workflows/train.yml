@@ -1,0 +1,46 @@
+# Training jobs started from the website (chat: "walk 3 m and jump"). CPU only.
+# The site pushes a branch train/<id> (job.json + robot/), then starts this workflow with job=train/<id>.
+# Each run trains up to ~5.5 h (GitHub ends jobs at 6 h), saves run/ to the branch, and starts the next run
+# until train_log says done. The site polls run/status.json on the branch.
+name: train
+run-name: train ${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job: {description: "job branch, train/<id>", required: true}
+      minutes: {description: "training minutes in this run", default: "330"}
+
+permissions: {contents: write, actions: write}
+concurrency: {group: "${{ inputs.job }}", cancel-in-progress: false}
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env: {JOB: "${{ inputs.job }}", MINUTES: "${{ inputs.minutes }}"}
+    steps:
+      - name: Check the job name
+        run: '[[ "$JOB" =~ ^train/[a-z0-9-]{1,40}$ && "$MINUTES" =~ ^[0-9]{1,3}$ ]] || { echo "bad input"; exit 1; }'
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.job }}", path: job}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e ".[train]"
+      - name: Train
+        run: python -m mjpipe.jobrun job --work "$RUNNER_TEMP/work" --minutes "$MINUTES"
+      - name: Save run/ to the job branch
+        if: always()
+        run: |
+          cd job
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add run
+          git commit -qm "training progress" || exit 0
+          git push -q origin "HEAD:$JOB"
+      - name: Start the next run
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          if [ "$(jq -r .state job/run/status.json)" = training ]; then
+            gh workflow run train.yml --ref "$GITHUB_REF_NAME" -f job="$JOB" -f minutes="$MINUTES"
+          fi

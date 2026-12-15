@@ -17,6 +17,7 @@ def main(argv=None):
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--resume", action="store_true", help="continue from <out>/model.zip")
     t.add_argument("--finetune-from", help="start from this model.zip (e.g. a zoo policy)")
+    t.add_argument("--minutes", type=float, help="stop after this much wall time (save, then --resume later)")
     e = sub.add_parser("export", help="write policy.onnx next to policy.json and check it matches torch")
     e.add_argument("run")
     v = sub.add_parser("eval", help="run policy.onnx in MuJoCo and write eval.json")
@@ -34,7 +35,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "train":
         from .train import train
-        r = train(a.task, a.out, a.steps, a.envs, a.seed, a.resume, a.finetune_from)
+        r = train(a.task, a.out, a.steps, a.envs, a.seed, a.resume, a.finetune_from, a.minutes)
     elif a.cmd == "export":
         from .export import export
         r = export(a.run)

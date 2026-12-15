@@ -27,3 +27,19 @@ if __name__ == "__main__":
     p = {k: v for k, v in p.items() if k != "urdf_sha256"}   # keep the fixture stable across URDF edits
     with open(os.path.join(ROOT, "tests", "fixtures", "arm6_obs.json"), "w") as f:
         json.dump({"policy": p, "cases": cases}, f)
+
+    # humanoid walking: states from a short random rollout, the observation loco.py builds for them
+    from mjpipe.loco import LocoEnv
+    env = LocoEnv(load_task(os.path.join(ROOT, "examples", "humanoid_walk.yaml")), randomize=False, seed=0)
+    env.reset(seed=0)
+    p, cases = env.policy, []
+    for k in range(40):
+        obs, _, _, _, info = env.step(rng.uniform(-1, 1, len(p["joints"])))
+        if k % 5 == 4:
+            d = env.data
+            cases.append({"qpos": np.concatenate([d.qpos[:7], d.qpos[env.qadr]]).tolist(),
+                          "qvel": np.concatenate([d.qvel[:6], d.qvel[env.vadr]]).tolist(),
+                          "last_action": env.last_action.tolist(), "command": info["command"], "t": env.t, "obs": obs.tolist()})
+    p = {k: v for k, v in p.items() if k != "urdf_sha256"}
+    with open(os.path.join(ROOT, "tests", "fixtures", "humanoid_obs.json"), "w") as f:
+        json.dump({"policy": p, "cases": cases}, f)

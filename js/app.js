@@ -8,6 +8,8 @@ import { unzipSync, zipSync } from 'fflate';
 import { prepareUrdf, prepareWorld, buildScene, meshFormat, WORLDS } from './robot.js';
 import { rawTerms, buildObs, actionToTarget } from './policy.js';
 import { parseTask, schedule, targetsAt, rosScript } from './task.js';
+import { parseMoves, makePlan, locoRaw, yawOf } from './loco.js';
+import * as train from './train.js';
 
 const MUJOCO_URL = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.1.0/mujoco.js';
 const $ = s => document.querySelector(s);
@@ -307,7 +309,7 @@ async function loadRobot(urdfPath) {
     const lift = 0.002 - lowestPoint(mj, m0);
     mj.mj_saveLastXML(dir + '/robot.xml', m0);
     const continuous = Array.from(m0.jnt_limited).some((l, j) => !l && m0.jnt_type[j] === 3);
-    robot = { name: p.name, dir, robotXml: new TextDecoder().decode(mj.FS.readFile(dir + '/robot.xml')), lift, warnings: p.warnings, links: m0.nbody - 1, joints: m0.njnt, nRobotBodies: m0.nbody };
+    robot = { name: p.name, urdfPath, dir, robotXml: new TextDecoder().decode(mj.FS.readFile(dir + '/robot.xml')), lift, warnings: p.warnings, links: m0.nbody - 1, joints: m0.njnt, nRobotBodies: m0.nbody };
     m0.delete();
     if (id !== runId) return;
     setFixed(!continuous);                          // wheels usually mean a mobile robot
@@ -398,7 +400,8 @@ async function loadPolicy(list) {
     const n = json.observation.reduce((s, t) => s + t.size, 0);
     const c = json.commands?.target;
     pol = { ort, session, json, n, target: c ? [...c.default] : [0, 0, 0], range: c?.center && c.half_extent ? c : null, ctrl: null };
-    if (json.robot_class !== 'humanoid') setFixed(true);
+    pol.loco = json.task === 'locomotion';
+    setFixed(!pol.loco);
     await buildSim();
   } catch (e) { pol = null; throw e; } finally { setBusy(null); }
   running = true;
@@ -406,7 +409,8 @@ async function loadPolicy(list) {
   $('#bTarget').hidden = !pol.range;
   $('#bPolicyStop').hidden = false;
   $('#policyInfo').textContent = `Playing ${json.task} for ${json.robot_class} at ${json.control_hz} Hz.`;
-  say('robot', `Policy loaded: ${json.task}, ${json.joints.length} joints at ${json.control_hz} Hz.` + (pol.range ? ' Press “New target” to move the goal.' : ''));
+  say('robot', `Policy loaded: ${json.task}, ${json.joints.length} joints at ${json.control_hz} Hz.` + (pol.range ? ' Press “New target” to move the goal.' : '')
+    + (pol.loco ? ' Tell it what to do, for example: walk 3 m and jump.' : ''));
 }
 function robotJointNames() {
   return [...new DOMParser().parseFromString(robot.robotXml, 'text/xml').getElementsByTagName('joint')].map(j => j.getAttribute('name'));
@@ -418,10 +422,14 @@ function bindPolicy() {
   pol.qadr = ids.map(i => m.jnt_qposadr[i]);
   pol.vadr = ids.map(i => m.jnt_dofadr[i]);
   pol.ctrl = pol.json.joints.map(j => sim.controls.findIndex(c => c.name === j));
-  pol.base = mj.mj_name2id(m, mj.mjtObj.mjOBJ_BODY.value, pol.json.kinematics.base);
+  pol.base = mj.mj_name2id(m, mj.mjtObj.mjOBJ_BODY.value, pol.loco ? pol.json.base : pol.json.kinematics.base);
   if (pol.ctrl.includes(-1) || pol.base < 0) throw new Error('The scene does not match policy.json.');
+  if (pol.loco) {
+    if (m.jnt_type[0] !== 0) throw new Error('A walking policy needs a free base.');   // 0: mjJNT_FREE
+    m.opt.timestep = pol.json.physics_dt;          // the time step it was trained with
+  }
   pol.substeps = Math.max(1, Math.round(1 / (pol.json.control_hz * m.opt.timestep)));
-  if (!pol.markers) {
+  if (!pol.markers && !pol.loco) {
     const geo = new THREE.SphereGeometry(0.02, 20, 12), mat = new THREE.MeshStandardMaterial({ color: 0xd2b48c, emissive: 0x6b4f2a });
     pol.markers = pol.json.kinematics.ees.map(() => scene.add(new THREE.Mesh(geo, mat)).children.at(-1));
   }
@@ -430,14 +438,18 @@ function policyReset() {
   const d = sim.data, p = pol.json;
   p.default_pose.forEach((v, i) => { d.qpos[pol.qadr[i]] = v; d.qvel[pol.vadr[i]] = 0; d.ctrl[pol.ctrl[i]] = v; });
   sim.mj.mj_forward(sim.model, sim.data);
+  if (pol.loco) d.qpos[2] = p.stand_height;        // the freejoint comes first: x y z, then the quaternion
+  sim.mj.mj_forward(sim.model, sim.data);
   pol.jointTarget = [...p.default_pose];
+  pol.t0 = d.time;
+  pol.plan = null;
   pol.lastAction = p.joints.map(() => 0);
   pol.nextT = d.time;
   pol.busy = false;
   placeMarker();
 }
 function placeMarker() {
-  if (!pol?.markers) return;
+  if (!pol?.markers) return;   // walking policies have none
   const d = sim.data, b = pol.base, R = d.xmat.subarray(9 * b, 9 * b + 9);
   pol.markers.forEach((m, k) => {
     const t = pol.target.slice(3 * k, 3 * k + 3);
@@ -453,7 +465,18 @@ async function policyStep(end) {
     while (s.data.time < end) {
       if (s.data.time >= me.nextT - 1e-9) {
         const q = me.qadr.map(a => s.data.qpos[a]), qd = me.vadr.map(a => s.data.qvel[a]);
-        const obs = buildObs(me.json, rawTerms(me.json, q, qd, me.target, me.lastAction, me.jointTarget));
+        let raw;
+        if (me.loco) {
+          const qp = s.data.qpos, base = Array.from(qp.subarray(0, 7)), t = s.data.time - me.t0;
+          let cmd = [0, 0, 0];
+          if (me.plan) {
+            cmd = me.plan.command({ x: base[0], y: base[1], z: base[2], yaw: yawOf(base.slice(3)), t });
+            if (!cmd) { cmd = [0, 0, 0]; say('robot', 'Done.\n' + me.plan.log.join('\n')); me.plan = null; }
+          }
+          if (base[2] < 0.5 * me.json.stand_height && me.plan) { say('error', `It fell during “${me.plan.current?.text}”. More training may help.`); me.plan = null; }
+          raw = locoRaw(me.json, [...base, ...q], [...Array.from(s.data.qvel.subarray(0, 6)), ...qd], me.lastAction, cmd, t);
+        } else raw = rawTerms(me.json, q, qd, me.target, me.lastAction, me.jointTarget);
+        const obs = buildObs(me.json, raw);
         const out = await me.session.run({ obs: new me.ort.Tensor('float32', obs, [1, me.n]) });
         if (pol !== me || sim !== s) return;      // stopped or rebuilt while the policy was thinking
         const a = Array.from(out.action.data, v => Math.min(1, Math.max(-1, v)));
@@ -520,6 +543,7 @@ function showRobot() {
   lastTask = null;
   $('#bExport').disabled = true;
   say('robot', `${robot.name} is ready. Its joints: ${sim.controls.map(c => c.name).join(', ') || 'none'}.`);
+  if (store.get('trainJob:' + robot.name)) watchJob(robot.name);   // a training job started earlier for this robot
 }
 
 // ------------------------------------------------------------------ chat box: tasks in the command language (js/task.js)
@@ -532,6 +556,9 @@ const fmt = (c, v) => c.kind === 'angle' ? `${(v * 180 / Math.PI).toFixed(0)}°`
 function runTask(text) {
   if (!sim) return say('error', 'Load a robot first, then tell it what to do.');
   say('me', text);
+  let moves;
+  try { moves = parseMoves(text); } catch (e) { return say('error', friendly(e)); }
+  if (moves) return runMoves(moves, text);
   let steps;
   try { steps = parseTask(text, sim.controls); } catch (e) { return say('error', friendly(e)); }
   const byName = Object.fromEntries(sim.controls.map(c => [c.name, c]));
@@ -542,6 +569,74 @@ function runTask(text) {
   running = true;
   updateBar();
 }
+// Walking commands: play them with the walking policy, or train one first on GitHub Actions.
+let pendingMoves = null;
+function runMoves(moves, text) {
+  say('robot', moves.map((m, i) => `${i + 1}. ${m.kind}${m.kind === 'walk' ? ` ${m.amount} m` : m.kind === 'turn' ? ` ${Math.round(m.amount * 180 / Math.PI)}°` : m.kind === 'stand' ? ` ${m.amount} s` : ''}`).join('\n'));
+  if (pol?.loco) {                                // starts from where the robot is now; Reset puts it back
+    pol.plan = makePlan(moves, pol.json);
+    running = true;
+    return;
+  }
+  pendingMoves = moves;
+  pendingText = text;
+  showTrain();
+  say('robot', `${robot.name} has no walking policy yet. One policy learns to walk, turn and jump; it trains on GitHub Actions (CPU) and usually takes several hours. Connect GitHub in the panel (3 · Policy) and press “Start training”. I'll load it and do this when it is ready.`);
+}
+let pendingText = '';
+
+// ------------------------------------------------------------------ training on GitHub Actions (js/train.js)
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+function showTrain() {
+  $('#trainBox').hidden = false;
+  $('#ghRepo').value ||= store.get('ghRepo') || train.siteRepo() || '';
+  $('#ghToken').value ||= store.get('ghToken') || '';
+}
+const trainInfo = t => { $('#trainInfo').textContent = t; };
+$('#bForget').onclick = () => { store.set('ghToken', null); $('#ghToken').value = ''; trainInfo('Token removed from this browser.'); };
+$('#bTrain').onclick = async () => {
+  const token = $('#ghToken').value.trim(), repo = $('#ghRepo').value.trim();
+  if (!robot) return trainInfo('Load a robot first.');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return trainInfo('Repository: owner/repo, for example srivatsa-dotcom/mujuco-interface.');
+  if (!token) return trainInfo('Paste a GitHub token first.');
+  store.set('ghToken', token); store.set('ghRepo', repo);
+  $('#bTrain').disabled = true;
+  try {
+    trainInfo('Uploading the robot…');
+    const list = await Promise.all([...files].map(async ([p, f]) => [p, await bytesOf(f)]));
+    const job = await train.start(token, repo, list, robot.urdfPath, pendingText || 'walk, turn and jump');
+    store.set('trainJob:' + robot.name, JSON.stringify({ repo, job, text: pendingText }));
+    say('robot', `Training started (${job}). I'll check every minute; you can close the page and load the same robot later.`);
+    watchJob(robot.name);
+  } catch (e) { trainInfo(friendly(e)); } finally { $('#bTrain').disabled = false; }
+};
+let watching = null;
+async function watchJob(name) {
+  clearTimeout(watching);
+  const saved = JSON.parse(store.get('trainJob:' + name) || 'null'), token = store.get('ghToken');
+  if (!saved || !token || robot?.name !== name) return;
+  showTrain();
+  try {
+    const st = await train.status(token, saved.repo, saved.job);
+    const pct = st.target_steps ? ` ${Math.floor(100 * st.steps / st.target_steps)}%` : '';
+    trainInfo(`${saved.job}: ${st.state}${pct}${st.error ? ' — ' + st.error : ''}`);
+    if (st.url) { const a = Object.assign(document.createElement('a'), { href: st.url, target: '_blank', rel: 'noopener', textContent: ' (see the job)' }); $('#trainInfo').append(a); }
+    if (st.state === 'failed') { store.set('trainJob:' + name, null); return say('error', `Training failed: ${st.error || 'see the job on GitHub'}`); }
+    if (st.state === 'done') {
+      store.set('trainJob:' + name, null);
+      await loadPolicy(await train.fetchPolicy(token, saved.repo, saved.job));
+      const ev = st.eval || {};
+      say('robot', `Training finished: ${st.steps} steps, ${Math.round(st.minutes)} min. Test: falls ${Math.round(100 * (ev.fall_rate ?? 0))}%, walked ${(ev.distance_m ?? 0).toFixed(1)} m, jumped ${Math.round(100 * (ev.jump_height_m ?? 0))} cm.`);
+      const moves = pendingMoves || (saved.text && parseMoves(saved.text));
+      pendingMoves = null;
+      if (moves) runMoves(moves, saved.text);
+      return;
+    }
+  } catch (e) { trainInfo(friendly(e)); }
+  watching = setTimeout(() => watchJob(name), 60_000);
+}
+
 // Called before every physics step: set the actuators to where the plan says they should be now.
 function playTask() {
   const t = sim.data.time - task.t0;

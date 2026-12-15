@@ -55,6 +55,31 @@ Set the topic names at the top of the script to match your controllers. Then run
 
 How closely the real robot matches depends on how well the URDF's masses, limits and joint names match the real one. Try a slow run first (`SPEED = 0.5` in the script) with the emergency stop in reach.
 
+## Walking humanoids: "walk 3 m and jump"
+
+Load a humanoid URDF (free base, two legs) and type in the chat:
+
+```
+walk 3 m and jump
+turn left 90, walk 1 m
+stand 2
+```
+
+The chat understands `walk N m`, `turn [left|right] N` (degrees), `jump`, `stand N` and `wait N`, joined by "and", "then" or commas. It is a fixed command language, not an AI model: no API key is needed.
+
+The robot needs a walking policy first. One policy learns all of it: it follows a command [forward speed, turn rate, jump]. The chat turns your words into a timed list of commands and watches the robot: "walk 3 m" walks at 0.5 m/s until the body has moved 3 m.
+
+If the robot has no walking policy, the site trains one **on GitHub Actions in your own repository**, on the CPU:
+
+1. Fork this repository and turn on GitHub Pages for it, or use the site from your own copy.
+2. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new): only that repository, with **Actions** and **Contents** set to Read and write. Nothing else is needed: no AI model, no server.
+3. In the site, press **Start training** under 3 · Policy and paste the token. It stays in your browser (localStorage) and is sent only to api.github.com. **Forget token** removes it.
+
+The site pushes your robot files to a new branch `train/<name>-<id>` and starts [`.github/workflows/train.yml`](.github/workflows/train.yml). Each run trains for up to 5.5 hours (GitHub stops jobs at 6 h), saves its progress to the branch and starts the next run until the step budget is done. The site checks every minute, then loads `policy.onnx` and does what you asked. You can close the page: load the same robot later and it picks the job up again.
+
+For your own URDF the job guesses the settings: the lowest body on each side is a foot, joints between the pelvis and a foot are legs (the last two are ankles), and the PD gains scale with the robot's mass. The default pose is the URDF's zero pose. For better results, write a task file like [`examples/humanoid_walk.yaml`](examples/humanoid_walk.yaml) and run `mjpipe train` yourself.
+
+
 ## Train a policy (mjpipe, CPU only)
 
 `mjpipe` trains a policy for your robot in MuJoCo and exports it as `policy.onnx` plus `policy.json`. Everything runs on the CPU: no GPU, CUDA or JAX.

@@ -19,11 +19,23 @@ def load_task(path: str) -> dict:
     t["robot"] = os.path.join(os.path.dirname(os.path.abspath(path)), t["robot"])
     if t.get("class") not in CLASSES:
         raise ValueError(f"class must be one of {CLASSES}, got {t.get('class')!r}")
-    if len(t.get("ee_links", [])) != len(t.get("targets", [])) or not t.get("ee_links"):
+    if t.get("task") == "locomotion":
+        if not t.get("feet") or "commands" not in t:
+            raise ValueError("a locomotion task needs feet and commands")
+    elif len(t.get("ee_links", [])) != len(t.get("targets", [])) or not t.get("ee_links"):
         raise ValueError("ee_links and targets must be lists of the same, non-zero length")
     if t.get("action", {}).get("type") != "position":
         raise ValueError("only position actions are implemented so far")
     return t
+
+
+def make_env(task: dict, randomize: bool = True, seed: int | None = None):
+    """The training env for this task: reach (env.MjEnv) or locomotion (loco.LocoEnv)."""
+    if task.get("task") == "locomotion":
+        from .loco import LocoEnv
+        return LocoEnv(task, randomize, seed)
+    from .env import MjEnv
+    return MjEnv(task, randomize, seed)
 
 
 def build(task: dict):
