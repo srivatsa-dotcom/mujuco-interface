@@ -75,6 +75,28 @@ def lowest_point(m: mujoco.MjModel) -> float:
     return float(low) if np.isfinite(low) else 0.0
 
 
+def exclude_through_empty_links(root, bodies) -> None:
+    """MuJoCo skips parent-child contacts only. URDFs often split a 2-axis joint with a link that has no collision shape
+    (shin -> ankle_link -> foot): there the shin would collide with its own foot, so skip body-grandparent contacts too
+    (as js buildScene)."""
+    collides = lambda b: any(g.get("contype") != "0" or g.get("conaffinity") != "0" for g in b.findall("geom"))
+    pairs = []
+    def walk(b, parent, grand):
+        if grand is not None and not collides(parent):
+            pairs.append((grand.get("name"), b.get("name")))
+        for c in b.findall("body"):
+            walk(c, b, parent)
+    for b in bodies:
+        walk(b, None, None)
+    pairs = [p for p in pairs if all(p)]
+    if pairs:
+        contact = root.find("contact")
+        if contact is None:
+            contact = ET.SubElement(root, "contact")
+        for g, b in pairs:
+            ET.SubElement(contact, "exclude", body1=g, body2=b)
+
+
 def build_scene(robot_xml: str, pd: dict[str, tuple[float, float]], fixed: bool = True, lift: float = 0.0) -> str:
     """Robot MJCF + floor + PD position actuators with exactly these gains, no gravity compensation
     (as js buildScene with world 'empty' and pd)."""
@@ -88,6 +110,7 @@ def build_scene(robot_xml: str, pd: dict[str, tuple[float, float]], fixed: bool 
             b.insert(0, ET.Element("freejoint"))
     for e in ET.fromstring(f"<w>{FLOOR}</w>"):
         wb.append(e)
+    exclude_through_empty_links(root, bodies)
     opt = root.find("option")
     if opt is None:
         opt = ET.Element("option")

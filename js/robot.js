@@ -147,6 +147,19 @@ export function buildScene(robotXml, { world = 'empty', fixed = true, lift = 0, 
     for (const c of kids(frag)) wb.appendChild(doc.importNode(c, true));   // after the robot, so its joints come first in qpos
   }
   opt.setAttribute('integrator', 'implicitfast');           // stable with stiff actuators on light links
+  // MuJoCo skips parent-child contacts only; a link with no collision shape between two bodies (shin -> ankle -> foot)
+  // would let the shin hit its own foot, so skip body-grandparent contacts there too (as mjpipe/scene.py)
+  const collides = b => kids(b, 'geom').some(g => g.getAttribute('contype') !== '0' || g.getAttribute('conaffinity') !== '0');
+  const pairs = [], walk = (b, parent, grand) => {
+    if (grand && !collides(parent) && grand.getAttribute('name') && b.getAttribute('name')) pairs.push([grand.getAttribute('name'), b.getAttribute('name')]);
+    for (const c of kids(b, 'body')) walk(c, b, parent);
+  };
+  for (const b of robotBodies) walk(b, null, null);
+  if (pairs.length) {
+    let contact = kids(root, 'contact')[0];
+    if (!contact) contact = root.appendChild(doc.createElement('contact'));
+    for (const [g, b] of pairs) { const e = doc.createElement('exclude'); e.setAttribute('body1', g); e.setAttribute('body2', b); contact.appendChild(e); }
+  }
   const controls = [], act = doc.createElement('actuator');
   for (const b of robotBodies) for (const j of els(b, 'joint')) {
     const type = j.getAttribute('type') || 'hinge', name = j.getAttribute('name');

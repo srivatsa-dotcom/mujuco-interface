@@ -49,7 +49,7 @@ def auto_task(urdf: str) -> dict:
     feet = [min(s, key=low.get) for s in sides]
     mass = float(m.body_subtreemass[root])
     kp = float(np.clip(3.0 * mass, 20, 300))
-    pd, legs, swing, default = {}, set(), [], {}
+    pd, legs, swing, default, crouch, slow = {}, set(), [], {}, {}, {}
     for f in feet:
         chain, b = [], f
         while b != root:
@@ -73,8 +73,17 @@ def auto_task(urdf: str) -> dict:
                 default[knee[0]] = 0.5 * sign
                 default[ankle] = float(-0.25 * sign * np.sign(par(ankle)))
                 default[hip] = float(-0.25 * sign * np.sign(par(hip)))
+                crouch.update({knee[0]: 0.7 * sign, ankle: float(-0.35 * sign * np.sign(par(ankle))),
+                               hip: float(-0.35 * sign * np.sign(par(hip)))})          # deeper, feet still flat
+        for j in chain:                                  # joint damping caps speed at effort / damping
+            jid = m.joint(j).id
+            top = m.jnt_actfrcrange[jid][1] / m.dof_damping[m.jnt_dofadr[jid]] if m.dof_damping[m.jnt_dofadr[jid]] > 0 and m.jnt_actfrclimited[jid] else np.inf
+            if top < 4:
+                slow[j] = round(float(top), 2)
     pd["*"] = [kp / 4, kp / 128]
-    return {"feet": [m.body(f).name for f in feet], "pd": pd, "default_pose": default, "swing_pose": swing}
+    return {"feet": [m.body(f).name for f in feet], "pd": pd, "default_pose": default, "swing_pose": swing, "crouch_pose": crouch,
+            "warnings": [f"{j}: damping lets it turn at most {v} rad/s at full effort; running and jumping need about 5 or more. "
+                         "Lower <dynamics damping> in the URDF." for j, v in slow.items()]}
 
 
 def prepare(job_dir: str, run_dir: str) -> str:
@@ -85,6 +94,8 @@ def prepare(job_dir: str, run_dir: str) -> str:
         raise ValueError("robot must be inside the job folder")
     task = {**BASE, **auto_task(urdf), **job.get("task", {}), "robot": urdf}
     task["train"] = {**BASE["train"], **job.get("task", {}).get("train", {})}
+    k = float(task.pop("pd_scale", 1.0))            # stiffer servos, e.g. for jumping
+    task["pd"] = {j: [g[0] * k, g[1] * k] for j, g in task["pd"].items()}
     os.makedirs(run_dir, exist_ok=True)
     path = os.path.join(run_dir, "job_task.yaml")
     with open(path, "w") as f:
@@ -114,6 +125,7 @@ def main(argv=None):
         export(a.work)
         ev = evaluate(a.work, episodes=5)
         status = {"state": "done" if log["done"] else "training", "steps": log["steps"],
+                  "warnings": yaml.safe_load(open(task)).get("warnings", []),
                   "target_steps": log["target_steps"], "minutes": log["minutes"], "eval": ev}
     except Exception as e:                                       # the site shows this to the user
         status = {"state": "failed", "error": f"{type(e).__name__}: {e}"[:2000]}

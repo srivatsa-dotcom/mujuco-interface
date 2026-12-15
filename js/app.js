@@ -582,13 +582,25 @@ function runMoves(moves, text) {
   }
   pendingMoves = moves;
   pendingText = text;
+  const slow = slowJoints();
+  if (slow.length && moves.some(m => m.kind === 'jump'))
+    say('error', `Warning: joint damping in this URDF limits ${slow.map(([j, v]) => `${j} to ${v} rad/s`).join(', ')} at full effort. A jump needs about 5 rad/s, so it can't leave the ground. Lower <dynamics damping> in the URDF (real motors are about 0.5–5), then upload it again.`);
   showTrain();
   const only = moves.every(m => m.kind === 'jump' || m.kind === 'stand');
   say('robot', `${robot.name} has no policy for this yet. ${only ? 'A jump policy (jump and land) trains in about 1–2 hours' : 'One policy learns to walk, turn and jump; it usually takes several hours'} on GitHub Actions (CPU). Connect GitHub in the panel (3 · Policy) and press “Start training”. I'll load it and do this when it is ready.`);
 }
 let pendingText = '';
-// a job that learns only to jump and land: no walking commands, more jumps, 15 M steps (about 1.2 h on GitHub's runner)
-const JUMP_ONLY = { command_mix: { stand: 0.3, jump: 0.7 }, commands: { forward: [0, 0], turn: [0, 0] }, jump_s: 0.8, train: { steps: 15000000 } };
+// leg joints whose damping caps their speed (effort / damping) below 4 rad/s: [[name, rad/s]]
+function slowJoints() {
+  return [...new DOMParser().parseFromString(robot.robotXml, 'text/xml').getElementsByTagName('joint')].flatMap(j => {
+    const d = Number(j.getAttribute('damping')), f = (j.getAttribute('actuatorfrcrange') || '').split(/\s+/).map(Number)[1];
+    return d > 0 && f > 0 && f / d < 4 && /hip|knee|ankle|leg/i.test(j.getAttribute('name')) ? [[j.getAttribute('name'), +(f / d).toFixed(2)]] : [];
+  });
+}
+// a job that learns only to jump and land: no walking commands, more jumps, 15 M steps (about 1.2 h on GitHub's runner);
+// stiffer servos and twice the action range: a jump needs about twice body weight through the knees
+const JUMP_ONLY = { command_mix: { stand: 0.3, jump: 0.7 }, commands: { forward: [0, 0], turn: [0, 0] }, jump_s: 0.8,
+                    pd_scale: 2, action: { type: 'position', mode: 'absolute', scale: 0.5 }, train: { steps: 15000000 } };
 
 // ------------------------------------------------------------------ training on GitHub Actions (js/train.js)
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -627,7 +639,7 @@ async function watchJob(name) {
   try {
     const st = await train.status(token, saved.repo, saved.job);
     const pct = st.target_steps ? ` ${Math.floor(100 * st.steps / st.target_steps)}%` : '';
-    trainInfo(`${saved.job}: ${st.state}${pct}${st.error ? ' — ' + st.error : ''}`);
+    trainInfo(`${saved.job}: ${st.state}${pct}${st.error ? ' — ' + st.error : ''}${st.warnings?.length ? ' — ' + st.warnings.join(' ') : ''}`);
     if (st.url) { const a = Object.assign(document.createElement('a'), { href: st.url, target: '_blank', rel: 'noopener', textContent: ' (see the job)' }); $('#trainInfo').append(a); }
     if (st.state === 'failed') { store.set('trainJob:' + name, null); return say('error', `Training failed: ${st.error || 'see the job on GitHub'}`); }
     if (st.state === 'done') {
