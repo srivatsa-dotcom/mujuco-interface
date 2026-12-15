@@ -1,1 +1,1 @@
-{"robot": "robot/humanoid.urdf", "asked": "ci test", "task": {"train": {"steps": 20000}}}
+{"robot": "robot/humanoid.urdf", "asked": "chain test", "task": {"train": {"steps": 400000}}}
