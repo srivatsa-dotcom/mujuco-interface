@@ -1,13 +1,13 @@
 {
- "state": "training",
- "steps": 177696,
+ "state": "done",
+ "steps": 407072,
  "target_steps": 400000,
- "minutes": 1.0,
+ "minutes": 1.96,
  "eval": {
   "episodes": 5,
   "fall_rate": 1.0,
-  "forward_speed_error": 0.324335011435332,
-  "distance_m": 0.5771787163161678,
+  "forward_speed_error": 0.3246432802116502,
+  "distance_m": 0.5639815361660411,
   "jump_height_m": 0.0,
   "randomized": false
  }
