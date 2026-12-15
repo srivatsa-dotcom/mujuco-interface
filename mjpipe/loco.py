@@ -115,7 +115,7 @@ class LocoEnv(MjEnv):
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (sum(t["size"] for t in p["observation"]),), np.float32)
         self.np_random, _ = gym.utils.seeding.np_random(seed)
         self.w = {"track": 2.0, "turn": 1.0, "alive": 0.2, "upright": 1.0, "height": 10.0, "lateral": 0.5,
-                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "crouch": 1.5, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
+                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "crouch": 1.5, "landed": 20.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
         # humanoid-gym style reference stepping: joint offsets for each foot's swing (task swing_pose, one dict per foot)
         self.crouch_pose = np.array([task.get("crouch_pose", {}).get(j, 0.0) for j in p["joints"]])   # jump wind-up, offsets
         self.swing_pose = np.array([[sp.get(j, 0.0) for j in p["joints"]] for sp in task.get("swing_pose", [{}] * len(p["feet"]))])
@@ -178,6 +178,7 @@ class LocoEnv(MjEnv):
         self.pending = [self.last_action] * self.latency
         self.air = np.zeros(len(self.foot_geoms))
         self.steps, self.t, self.jump_peak, self.since_jump, self.jump_t = 0, 0.0, 0.0, 1e9, 0.0
+        self.seg_peak, self.flew = 0.0, False
         return self.observe(noise=self.randomize), {}
 
     def next_segment(self):
@@ -231,8 +232,15 @@ class LocoEnv(MjEnv):
         }
         if airborne_ok:
             self.jump_peak = max(self.jump_peak, h - h0)
+            self.seg_peak = max(self.seg_peak, h - h0)
+            self.flew |= bool(not touch.any() and h > h0 and not windup)
+        landed = 0.0
+        if self.since_jump >= 1.5 and self.since_jump - self.dt < 1.5:     # 1.5 s after a jump command, still standing
+            # the jump is only worth it if it lands: a bonus for the height reached, a penalty for not leaving the ground
+            landed = self.w["landed"] * (min(self.seg_peak, 0.15) / 0.15 if self.flew else -0.5)
+            self.seg_peak, self.flew = 0.0, False
         self.air = np.where(touch, 0.0, self.air + self.dt)
-        reward = sum(w[k] * x for k, x in rew.items()) * self.dt * 10      # ~ +1 per good step
+        reward = sum(w[k] * x for k, x in rew.items()) * self.dt * 10 + landed      # ~ +1 per good step
         fell = h < 0.55 * h0 or g[2] > -0.6 or not np.isfinite(self.data.qpos).all()
         self.seg_left -= self.dt
         if self.seg_left <= 0:
