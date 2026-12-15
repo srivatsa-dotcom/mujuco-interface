@@ -1,0 +1,339 @@
+{
+ "format": 1,
+ "robot_class": "humanoid",
+ "task": "locomotion",
+ "urdf_sha256": "11f63d4bc9d4966f5b7c51af17b069f022cd90b9fd2529e9cb72bca935a963d8",
+ "joints": [
+  "left_shoulder_pitch",
+  "left_elbow",
+  "right_shoulder_pitch",
+  "right_elbow",
+  "left_hip_yaw",
+  "left_hip_roll",
+  "left_hip_pitch",
+  "left_knee",
+  "left_ankle_pitch",
+  "left_ankle_roll",
+  "right_hip_yaw",
+  "right_hip_roll",
+  "right_hip_pitch",
+  "right_knee",
+  "right_ankle_pitch",
+  "right_ankle_roll"
+ ],
+ "control_hz": 50,
+ "action": {
+  "type": "position",
+  "mode": "absolute",
+  "scale": 0.25,
+  "clip": 1.0,
+  "size": 16
+ },
+ "pd": {
+  "kp": [
+   20.85,
+   20.85,
+   20.85,
+   20.85,
+   83.4,
+   83.4,
+   83.4,
+   83.4,
+   41.7,
+   41.7,
+   83.4,
+   83.4,
+   83.4,
+   83.4,
+   41.7,
+   41.7
+  ],
+  "kd": [
+   0.6515625,
+   0.6515625,
+   0.6515625,
+   0.6515625,
+   2.60625,
+   2.60625,
+   2.60625,
+   2.60625,
+   1.303125,
+   1.303125,
+   2.60625,
+   2.60625,
+   2.60625,
+   2.60625,
+   1.303125,
+   1.303125
+  ]
+ },
+ "default_pose": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "joint_limits": [
+  [
+   -2.5,
+   1.5
+  ],
+  [
+   -2.0,
+   0.0
+  ],
+  [
+   -2.5,
+   1.5
+  ],
+  [
+   -2.0,
+   0.0
+  ],
+  [
+   -0.5,
+   0.5
+  ],
+  [
+   -0.4,
+   0.6
+  ],
+  [
+   -1.8,
+   0.8
+  ],
+  [
+   0.0,
+   2.2
+  ],
+  [
+   -0.9,
+   0.9
+  ],
+  [
+   -0.4,
+   0.4
+  ],
+  [
+   -0.5,
+   0.5
+  ],
+  [
+   -0.6,
+   0.4
+  ],
+  [
+   -1.8,
+   0.8
+  ],
+  [
+   0.0,
+   2.2
+  ],
+  [
+   -0.9,
+   0.9
+  ],
+  [
+   -0.4,
+   0.4
+  ]
+ ],
+ "effort_limits": [
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -20.0,
+   20.0
+  ],
+  [
+   -60.0,
+   60.0
+  ],
+  [
+   -80.0,
+   80.0
+  ],
+  [
+   -80.0,
+   80.0
+  ],
+  [
+   -80.0,
+   80.0
+  ],
+  [
+   -40.0,
+   40.0
+  ],
+  [
+   -40.0,
+   40.0
+  ],
+  [
+   -60.0,
+   60.0
+  ],
+  [
+   -80.0,
+   80.0
+  ],
+  [
+   -80.0,
+   80.0
+  ],
+  [
+   -80.0,
+   80.0
+  ],
+  [
+   -40.0,
+   40.0
+  ],
+  [
+   -40.0,
+   40.0
+  ]
+ ],
+ "base": "pelvis",
+ "feet": [
+  "left_foot",
+  "right_foot"
+ ],
+ "stand_height": 0.7120000000000001,
+ "gait_period": 0.8,
+ "jump_s": 0.6,
+ "physics_dt": 0.005,
+ "commands": {
+  "velocity": {
+   "size": 3,
+   "names": [
+    "forward",
+    "turn",
+    "jump"
+   ],
+   "unit": [
+    "m/s",
+    "rad/s",
+    "1"
+   ],
+   "default": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "forward": [
+    0.0,
+    0.8
+   ],
+   "turn": [
+    -0.8,
+    0.8
+   ]
+  }
+ },
+ "observation": [
+  {
+   "name": "base_height",
+   "size": 1,
+   "unit": "m",
+   "offset": 0.7120000000000001,
+   "scale": 2.0
+  },
+  {
+   "name": "gravity",
+   "size": 3,
+   "unit": "1",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "base_lin_vel",
+   "size": 3,
+   "unit": "m/s",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "base_ang_vel",
+   "size": 3,
+   "unit": "rad/s",
+   "offset": 0.0,
+   "scale": 0.25
+  },
+  {
+   "name": "joint_pos",
+   "size": 16,
+   "unit": "rad",
+   "offset": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": 1.0
+  },
+  {
+   "name": "joint_vel",
+   "size": 16,
+   "unit": "rad/s",
+   "offset": 0.0,
+   "scale": 0.05
+  },
+  {
+   "name": "last_action",
+   "size": 16,
+   "unit": "1",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "command",
+   "size": 3,
+   "unit": "mixed",
+   "offset": 0.0,
+   "scale": 1.0
+  },
+  {
+   "name": "clock",
+   "size": 2,
+   "unit": "1",
+   "offset": 0.0,
+   "scale": 1.0
+  }
+ ]
+}
