@@ -49,7 +49,7 @@ def auto_task(urdf: str) -> dict:
     feet = [min(s, key=low.get) for s in sides]
     mass = float(m.body_subtreemass[root])
     kp = float(np.clip(3.0 * mass, 20, 300))
-    pd, legs = {}, set()
+    pd, legs, swing = {}, set(), []
     for f in feet:
         chain, b = [], f
         while b != root:
@@ -58,8 +58,12 @@ def auto_task(urdf: str) -> dict:
         for i, j in enumerate(chain):          # chain runs foot -> hip
             pd[re.escape(j)] = [kp / 2, kp / 64] if i < 2 else [kp, kp / 32]
             legs.add(j)
+        # reference step: bend the knee in its bending direction (the larger side of its range)
+        knee = [j for j in chain if "knee" in j.lower()]
+        lo, hi = m.jnt_range[m.joint(knee[0]).id] if knee else (0, 0)
+        swing.append({knee[0]: 0.34 if hi > -lo else -0.34} if knee else {})
     pd["*"] = [kp / 4, kp / 128]
-    return {"feet": [m.body(f).name for f in feet], "pd": pd, "default_pose": {}}
+    return {"feet": [m.body(f).name for f in feet], "pd": pd, "default_pose": {}, "swing_pose": swing}
 
 
 def prepare(job_dir: str, run_dir: str) -> str:

@@ -114,8 +114,10 @@ class LocoEnv(MjEnv):
         self.action_space = gym.spaces.Box(-1.0, 1.0, (n,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (sum(t["size"] for t in p["observation"]),), np.float32)
         self.np_random, _ = gym.utils.seeding.np_random(seed)
-        self.w = {"track": 1.0, "turn": 0.5, "alive": 0.5, "upright": 1.0, "height": 10.0, "lateral": 0.5,
-                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, **task.get("reward", {})}
+        self.w = {"track": 2.0, "turn": 1.0, "alive": 0.2, "upright": 1.0, "height": 10.0, "lateral": 0.5,
+                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
+        # humanoid-gym style reference stepping: joint offsets for each foot's swing (task swing_pose, one dict per foot)
+        self.swing_pose = np.array([[sp.get(j, 0.0) for j in p["joints"]] for sp in task.get("swing_pose", [{}] * len(p["feet"]))])
 
     def sample_segment(self):
         c, R = self.policy["commands"]["velocity"], self.np_random
@@ -135,6 +137,17 @@ class LocoEnv(MjEnv):
             for k, fg in enumerate(self.foot_geoms):
                 touch[k] |= g[0] in fg or g[1] in fg
         return touch
+
+    def ref_pose_reward(self, q) -> float:
+        """humanoid-gym _reward_joint_pos: close to default pose + the swing offsets, scaled by the clock."""
+        s = np.sin(2 * np.pi * self.t / self.policy["gait_period"])
+        amount = np.array([max(s, 0.0), max(-s, 0.0)]) * (abs(s) >= 0.1)      # left swings on sin > 0; double support near 0
+        d = np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount @ self.swing_pose)
+        return float(np.exp(-2 * d) - 0.2 * min(d, 0.5))
+
+    def swing(self) -> np.ndarray:
+        s = np.sin(2 * np.pi * self.t / self.policy["gait_period"])
+        return np.array([s > 0.2, s < -0.2])
 
     def observe(self, noise: bool = False) -> np.ndarray:
         d = self.data
@@ -193,8 +206,8 @@ class LocoEnv(MjEnv):
         first = touch & (self.air > 0)
         moving = abs(cmd[0]) > 0.05 or abs(cmd[1]) > 0.05
         rew = {
-            "track": np.exp(-(v[0] - cmd[0]) ** 2 / 0.05),
-            "turn": np.exp(-(wv[2] - cmd[1]) ** 2 / 0.1),
+            "track": np.exp(-(v[0] - cmd[0]) ** 2 / 0.25),      # wide enough that standing still is not the best bet
+            "turn": np.exp(-(wv[2] - cmd[1]) ** 2 / 0.25),
             "alive": 1.0,
             "upright": -(g[0] ** 2 + g[1] ** 2),
             "height": 0.0 if jump else -min(h - 0.95 * h0, 0.0) ** 2,
@@ -204,6 +217,9 @@ class LocoEnv(MjEnv):
             "action_rate": -np.sum((action - prev) ** 2),
             "joint_vel": -np.sum(r["joint_vel"] ** 2),
             "jump": (np.clip(h - h0, 0, 0.3) / 0.3 + 0.3 * max(v[2], 0.0)) if jump else 0.0,
+            # stepping hint from the clock: while moving, the left foot swings when sin > 0.2, the right when sin < -0.2
+            "gait": float(np.mean(np.where(self.swing() != touch, 1.0, -0.3))) if moving else 0.0,
+            "ref_pose": self.ref_pose_reward(r["joint_pos"]) if moving else 0.0,
         }
         if jump:
             self.jump_peak = max(self.jump_peak, h - h0)
