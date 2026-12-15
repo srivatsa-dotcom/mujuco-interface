@@ -35,7 +35,7 @@ function base64(bytes) {
 }
 
 // files: [[path, Uint8Array]] of the robot; urdf: its path among them; text: what the user asked for.
-export async function start(token, repo, files, urdf, text) {
+export async function start(token, repo, files, urdf, text, task = {}) {
   const total = files.reduce((s, [, b]) => s + b.length, 0);
   if (total > 90e6) throw new Error('The robot files are over 90 MB; GitHub will not take them. Simplify the meshes.');
   const id = (urdf.split('/').pop().replace(/\.urdf$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'robot')
@@ -46,7 +46,7 @@ export async function start(token, repo, files, urdf, text) {
     const blob = await gh(token, 'POST', `/repos/${repo}/git/blobs`, { content: base64(bytes), encoding: 'base64' });
     tree.push({ path: 'robot/' + path, mode: '100644', type: 'blob', sha: blob.sha });
   }
-  const jobJson = new TextEncoder().encode(JSON.stringify({ robot: 'robot/' + urdf, asked: text, created: new Date().toISOString() }, null, 1));
+  const jobJson = new TextEncoder().encode(JSON.stringify({ robot: 'robot/' + urdf, asked: text, task, created: new Date().toISOString() }, null, 1));
   const jb = await gh(token, 'POST', `/repos/${repo}/git/blobs`, { content: base64(jobJson), encoding: 'base64' });
   tree.push({ path: 'job.json', mode: '100644', type: 'blob', sha: jb.sha });
   const t = await gh(token, 'POST', `/repos/${repo}/git/trees`, { tree });

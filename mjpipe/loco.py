@@ -46,10 +46,10 @@ def build(task: dict):
     d = mujoco.MjData(model)
     d.qpos[[model.jnt_qposadr[i] for i in jid]] = default
     mujoco.mj_forward(model, d)
-    model.qpos0[:] = d.qpos
-    low = lowest_point_data(model, d)
+    feet = [model.body(f).id for f in task["feet"]]
+    low = lowest_point_data(model, d, feet)
     stand = float(d.qpos[2] - low + 0.002)
-    model.qpos0[2] = stand
+    model.qpos0[2] = stand            # only the free base: hinge angles are measured from qpos0, so it must stay 0 there
     gains = pd_gains(joints, task["pd"])
     with open(task["robot"], "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
@@ -83,9 +83,9 @@ def build(task: dict):
     return model, xml, policy
 
 
-def lowest_point_data(m, d) -> float:
-    col = (m.geom_contype != 0) | (m.geom_conaffinity != 0)
-    col[m.geom_bodyid == 0] = False                      # not the floor
+def lowest_point_data(m, d, bodies) -> float:
+    """Lowest point of the collision shapes of these bodies (the feet)."""
+    col = ((m.geom_contype != 0) | (m.geom_conaffinity != 0)) & np.isin(m.geom_bodyid, bodies)
     low = np.inf
     for g in np.flatnonzero(col):
         a, x = m.geom_aabb[g], d.geom_xmat[g, 6:9]
@@ -115,7 +115,7 @@ class LocoEnv(MjEnv):
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (sum(t["size"] for t in p["observation"]),), np.float32)
         self.np_random, _ = gym.utils.seeding.np_random(seed)
         self.w = {"track": 2.0, "turn": 1.0, "alive": 0.2, "upright": 1.0, "height": 10.0, "lateral": 0.5,
-                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
+                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
         # humanoid-gym style reference stepping: joint offsets for each foot's swing (task swing_pose, one dict per foot)
         self.swing_pose = np.array([[sp.get(j, 0.0) for j in p["joints"]] for sp in task.get("swing_pose", [{}] * len(p["feet"]))])
 
@@ -164,7 +164,7 @@ class LocoEnv(MjEnv):
         if seed is not None:
             self.np_random, _ = gym.utils.seeding.np_random(seed)
         self._domain_randomize()
-        mujoco.mj_resetData(self.model, self.data)          # qpos0 is the default pose, standing
+        mujoco.mj_resetData(self.model, self.data)          # base at standing height; joints set below
         o = options or {}
         q0 = np.asarray(self.policy["default_pose"]) + (0 if o.get("exact") else self.np_random.uniform(-0.05, 0.05, len(self.qadr)))
         self.data.qpos[self.qadr] = q0
@@ -176,7 +176,7 @@ class LocoEnv(MjEnv):
         self.last_action = np.zeros(len(self.qadr))
         self.pending = [self.last_action] * self.latency
         self.air = np.zeros(len(self.foot_geoms))
-        self.steps, self.t, self.jump_peak = 0, 0.0, 0.0
+        self.steps, self.t, self.jump_peak, self.since_jump = 0, 0.0, 0.0, 1e9
         return self.observe(noise=self.randomize), {}
 
     def next_segment(self):
@@ -205,6 +205,8 @@ class LocoEnv(MjEnv):
         touch = self.foot_contacts()
         first = touch & (self.air > 0)
         moving = abs(cmd[0]) > 0.05 or abs(cmd[1]) > 0.05
+        self.since_jump = 0.0 if jump else self.since_jump + self.dt
+        airborne_ok = jump or self.since_jump < 0.6           # still flying or landing: no stand penalties yet
         rew = {
             "track": np.exp(-(v[0] - cmd[0]) ** 2 / 0.25),      # wide enough that standing still is not the best bet
             "turn": np.exp(-(wv[2] - cmd[1]) ** 2 / 0.25),
@@ -212,16 +214,17 @@ class LocoEnv(MjEnv):
             "upright": -(g[0] ** 2 + g[1] ** 2),
             "height": 0.0 if jump else -min(h - 0.95 * h0, 0.0) ** 2,
             "lateral": -v[1] ** 2 - 0.05 * (wv[0] ** 2 + wv[1] ** 2),
-            "vertical": 0.0 if jump else -v[2] ** 2,
-            "air_time": float(np.sum((self.air - 0.25) * first)) if moving else -float(np.sum(~touch)) * 0.5,
+            "vertical": 0.0 if airborne_ok else -v[2] ** 2,
+            "air_time": float(np.sum((self.air - 0.25) * first)) if moving else 0.0 if airborne_ok else -float(np.sum(~touch)) * 0.5,
             "action_rate": -np.sum((action - prev) ** 2),
             "joint_vel": -np.sum(r["joint_vel"] ** 2),
             "jump": (np.clip(h - h0, 0, 0.3) / 0.3 + 0.3 * max(v[2], 0.0)) if jump else 0.0,
+            "flight": float(not touch.any() and h > h0) if jump else 0.0,       # both feet off the ground, body up
             # stepping hint from the clock: while moving, the left foot swings when sin > 0.2, the right when sin < -0.2
             "gait": float(np.mean(np.where(self.swing() != touch, 1.0, -0.3))) if moving else 0.0,
             "ref_pose": self.ref_pose_reward(r["joint_pos"]) if moving else 0.0,
         }
-        if jump:
+        if airborne_ok:
             self.jump_peak = max(self.jump_peak, h - h0)
         self.air = np.where(touch, 0.0, self.air + self.dt)
         reward = sum(w[k] * x for k, x in rew.items()) * self.dt * 10      # ~ +1 per good step
@@ -237,7 +240,10 @@ class LocoEnv(MjEnv):
 
 def evaluate(env: LocoEnv, act, episodes: int = 10, seed: int = 1000) -> dict:
     """Fixed command script per episode: stand 1 s, walk 0.5 m/s 4 s, turn 2 s, jump, stand. act(obs) -> action."""
-    script = [([0, 0, 0], 1.0), ([0.5, 0, 0], 4.0), ([0.3, 0.5, 0], 2.0), ([0, 0, 0], 1.0), ([0, 0, 1], env.task.get("jump_s", 0.6)), ([0, 0, 0], 2.0)]
+    js = env.task.get("jump_s", 0.6)
+    script = [([0, 0, 0], 1.0), ([0.5, 0, 0], 4.0), ([0.3, 0.5, 0], 2.0), ([0, 0, 0], 1.0), ([0, 0, 1], js), ([0, 0, 0], 2.0)]
+    if env.policy["commands"]["velocity"]["forward"][1] <= 0:          # a jump-only policy: three jumps
+        script = [([0, 0, 0], 1.0)] + [([0, 0, 1], js), ([0, 0, 0], 2.0)] * 3
     falls, err, dist, peaks = 0, [], [], []
     for ep in range(episodes):
         obs, _ = env.reset(seed=seed + ep, options={"segments": list(script), "exact": True})

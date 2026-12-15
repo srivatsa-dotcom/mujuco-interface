@@ -309,7 +309,7 @@ async function loadRobot(urdfPath) {
     const lift = 0.002 - lowestPoint(mj, m0);
     mj.mj_saveLastXML(dir + '/robot.xml', m0);
     const continuous = Array.from(m0.jnt_limited).some((l, j) => !l && m0.jnt_type[j] === 3);
-    robot = { name: p.name, urdfPath, dir, robotXml: new TextDecoder().decode(mj.FS.readFile(dir + '/robot.xml')), lift, warnings: p.warnings, links: m0.nbody - 1, joints: m0.njnt, nRobotBodies: m0.nbody };
+    robot = { name: p.name, urdfPath, meshFiles: [...new Set(p.meshes.map(m => m.file))], dir, robotXml: new TextDecoder().decode(mj.FS.readFile(dir + '/robot.xml')), lift, warnings: p.warnings, links: m0.nbody - 1, joints: m0.njnt, nRobotBodies: m0.nbody };
     m0.delete();
     if (id !== runId) return;
     setFixed(!continuous);                          // wheels usually mean a mobile robot
@@ -410,7 +410,7 @@ async function loadPolicy(list) {
   $('#bPolicyStop').hidden = false;
   $('#policyInfo').textContent = `Playing ${json.task} for ${json.robot_class} at ${json.control_hz} Hz.`;
   say('robot', `Policy loaded: ${json.task}, ${json.joints.length} joints at ${json.control_hz} Hz.` + (pol.range ? ' Press “New target” to move the goal.' : '')
-    + (pol.loco ? ' Tell it what to do, for example: walk 3 m and jump.' : ''));
+    + (pol.loco ? (json.commands.velocity.forward[1] > 0 ? ' Tell it what to do, for example: walk 3 m and jump.' : ' Type “jump”.') : ''));
 }
 function robotJointNames() {
   return [...new DOMParser().parseFromString(robot.robotXml, 'text/xml').getElementsByTagName('joint')].map(j => j.getAttribute('name'));
@@ -574,6 +574,8 @@ let pendingMoves = null;
 function runMoves(moves, text) {
   say('robot', moves.map((m, i) => `${i + 1}. ${m.kind}${m.kind === 'walk' ? ` ${m.amount} m` : m.kind === 'turn' ? ` ${Math.round(m.amount * 180 / Math.PI)}°` : m.kind === 'stand' ? ` ${m.amount} s` : ''}`).join('\n'));
   if (pol?.loco) {                                // starts from where the robot is now; Reset puts it back
+    if (pol.json.commands.velocity.forward[1] <= 0 && moves.some(m => m.kind === 'walk' || m.kind === 'turn'))
+      return say('error', 'This policy was trained only to jump. Train again with a walk command to walk.');
     pol.plan = makePlan(moves, pol.json);
     running = true;
     return;
@@ -581,9 +583,12 @@ function runMoves(moves, text) {
   pendingMoves = moves;
   pendingText = text;
   showTrain();
-  say('robot', `${robot.name} has no walking policy yet. One policy learns to walk, turn and jump; it trains on GitHub Actions (CPU) and usually takes several hours. Connect GitHub in the panel (3 · Policy) and press “Start training”. I'll load it and do this when it is ready.`);
+  const only = moves.every(m => m.kind === 'jump' || m.kind === 'stand');
+  say('robot', `${robot.name} has no policy for this yet. ${only ? 'A jump policy (jump and land) trains in about 1–2 hours' : 'One policy learns to walk, turn and jump; it usually takes several hours'} on GitHub Actions (CPU). Connect GitHub in the panel (3 · Policy) and press “Start training”. I'll load it and do this when it is ready.`);
 }
 let pendingText = '';
+// a job that learns only to jump and land: no walking commands, more jumps, 15 M steps (about 1.2 h on GitHub's runner)
+const JUMP_ONLY = { command_mix: { stand: 0.3, jump: 0.7 }, commands: { forward: [0, 0], turn: [0, 0] }, jump_s: 0.8, train: { steps: 15000000 } };
 
 // ------------------------------------------------------------------ training on GitHub Actions (js/train.js)
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -604,8 +609,10 @@ $('#bTrain').onclick = async () => {
   $('#bTrain').disabled = true;
   try {
     trainInfo('Uploading the robot…');
-    const list = await Promise.all([...files].map(async ([p, f]) => [p, await bytesOf(f)]));
-    const job = await train.start(token, repo, list, robot.urdfPath, pendingText || 'walk, turn and jump');
+    // only the URDF and the meshes it uses: a package folder can hold large worlds
+    const list = await Promise.all([robot.urdfPath, ...robot.meshFiles].map(async p => [p, await bytesOf(files.get(p))]));
+    const jumpOnly = pendingMoves?.every(m => m.kind === 'jump' || m.kind === 'stand');
+    const job = await train.start(token, repo, list, robot.urdfPath, pendingText || 'walk, turn and jump', jumpOnly ? JUMP_ONLY : {});
     store.set('trainJob:' + robot.name, JSON.stringify({ repo, job, text: pendingText }));
     say('robot', `Training started (${job}). I'll check every minute; you can close the page and load the same robot later.`);
     watchJob(robot.name);
@@ -627,7 +634,7 @@ async function watchJob(name) {
       store.set('trainJob:' + name, null);
       await loadPolicy(await train.fetchPolicy(token, saved.repo, saved.job));
       const ev = st.eval || {};
-      say('robot', `Training finished: ${st.steps} steps, ${Math.round(st.minutes)} min. Test: falls ${Math.round(100 * (ev.fall_rate ?? 0))}%, walked ${(ev.distance_m ?? 0).toFixed(1)} m, jumped ${Math.round(100 * (ev.jump_height_m ?? 0))} cm.`);
+      say('robot', `Training finished: ${st.steps} steps, ${Math.round(st.minutes)} min. Test: fell in ${Math.round(100 * (ev.fall_rate ?? 0))}% of runs, jumped ${Math.round(100 * (ev.jump_height_m ?? 0))} cm` + (pol.json.commands.velocity.forward[1] > 0 ? `, walked ${(ev.distance_m ?? 0).toFixed(1)} m.` : '.'));
       const moves = pendingMoves || (saved.text && parseMoves(saved.text));
       pendingMoves = null;
       if (moves) runMoves(moves, saved.text);

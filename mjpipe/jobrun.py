@@ -49,7 +49,7 @@ def auto_task(urdf: str) -> dict:
     feet = [min(s, key=low.get) for s in sides]
     mass = float(m.body_subtreemass[root])
     kp = float(np.clip(3.0 * mass, 20, 300))
-    pd, legs, swing = {}, set(), []
+    pd, legs, swing, default = {}, set(), [], {}
     for f in feet:
         chain, b = [], f
         while b != root:
@@ -61,9 +61,20 @@ def auto_task(urdf: str) -> dict:
         # reference step: bend the knee in its bending direction (the larger side of its range)
         knee = [j for j in chain if "knee" in j.lower()]
         lo, hi = m.jnt_range[m.joint(knee[0]).id] if knee else (0, 0)
-        swing.append({knee[0]: 0.34 if hi > -lo else -0.34} if knee else {})
+        sign = 1.0 if hi > -lo else -1.0
+        swing.append({knee[0]: 0.34 * sign} if knee else {})
+        if knee:   # a slight crouch: knee bent, hip and ankle (axes parallel to the knee's) take half each the other way
+            k = chain.index(knee[0])
+            ax = lambda j: d.xaxis[m.joint(j).id]
+            par = lambda j: float(ax(j) @ ax(knee[0]))
+            ankle = next((j for j in chain[:k][::-1] if abs(par(j)) > 0.99), None)
+            hip = next((j for j in chain[k + 1:] if abs(par(j)) > 0.99), None)
+            if ankle and hip:
+                default[knee[0]] = 0.5 * sign
+                default[ankle] = float(-0.25 * sign * np.sign(par(ankle)))
+                default[hip] = float(-0.25 * sign * np.sign(par(hip)))
     pd["*"] = [kp / 4, kp / 128]
-    return {"feet": [m.body(f).name for f in feet], "pd": pd, "default_pose": {}, "swing_pose": swing}
+    return {"feet": [m.body(f).name for f in feet], "pd": pd, "default_pose": default, "swing_pose": swing}
 
 
 def prepare(job_dir: str, run_dir: str) -> str:

@@ -32,6 +32,8 @@ def test_auto_task_finds_the_feet_and_leg_joints(tmp_path):
     assert "left_knee" in t["pd"] and "right_ankle_roll" in t["pd"] and "*" in t["pd"]
     assert t["pd"]["left_ankle_roll"][0] < t["pd"]["left_knee"][0]
     assert t["swing_pose"] == [{"left_knee": 0.34}, {"right_knee": 0.34}]   # bends the way its range allows
+    assert t["default_pose"] == {"left_knee": 0.5, "left_ankle_pitch": -0.25, "left_hip_pitch": -0.25,
+                                 "right_knee": 0.5, "right_ankle_pitch": -0.25, "right_hip_pitch": -0.25}   # crouch, feet flat
     (tmp_path / "robot").mkdir()
     (tmp_path / "robot" / "h.urdf").write_text(open(URDF).read())
     (tmp_path / "job.json").write_text(json.dumps({"robot": "robot/h.urdf", "task": {"train": {"steps": 1000}}}))
