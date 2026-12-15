@@ -1,0 +1,14 @@
+{
+ "state": "done",
+ "steps": 24576,
+ "target_steps": 20000,
+ "minutes": 0.08,
+ "eval": {
+  "episodes": 5,
+  "fall_rate": 1.0,
+  "forward_speed_error": 0.8741249886437139,
+  "distance_m": -0.6147127599425397,
+  "jump_height_m": 0.0,
+  "randomized": false
+ }
+}

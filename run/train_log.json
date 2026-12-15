@@ -1,0 +1,28 @@
+{
+ "steps": 24576,
+ "target_steps": 20000,
+ "done": true,
+ "minutes": 0.08,
+ "envs": 16,
+ "curve": [
+  [
+   8192,
+   1.751,
+   73.2
+  ],
+  [
+   16384,
+   2.007,
+   72.8
+  ],
+  [
+   24576,
+   1.385,
+   72.4
+  ]
+ ],
+ "cpu": "Intel(R) Xeon(R) 6975P-C",
+ "cores": 4,
+ "torch": "2.15.0+cpu",
+ "finetuned_from": null
+}
