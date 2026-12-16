@@ -115,7 +115,7 @@ class LocoEnv(MjEnv):
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (sum(t["size"] for t in p["observation"]),), np.float32)
         self.np_random, _ = gym.utils.seeding.np_random(seed)
         self.w = {"track": 2.0, "turn": 1.0, "alive": 0.2, "upright": 1.0, "height": 10.0, "lateral": 0.5,
-                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "crouch": 1.5, "landed": 20.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
+                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "crouch": 1.5, "landed": 20.0, "fall": 5.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
         # humanoid-gym style reference stepping: joint offsets for each foot's swing (task swing_pose, one dict per foot)
         self.crouch_pose = np.array([task.get("crouch_pose", {}).get(j, 0.0) for j in p["joints"]])   # jump wind-up, offsets
         self.swing_pose = np.array([[sp.get(j, 0.0) for j in p["joints"]] for sp in task.get("swing_pose", [{}] * len(p["feet"]))])
@@ -185,7 +185,7 @@ class LocoEnv(MjEnv):
         if self.segments:
             self.command, self.seg_left = self.segments.pop(0)
         elif self.command[2]:                                 # after a jump: stand and land
-            self.command, self.seg_left = [0.0, 0.0, 0.0], 1.5
+            self.command, self.seg_left = [0.0, 0.0, 0.0], self.task.get("land_s", 1.5)
         else:
             self.command, self.seg_left = self.sample_segment()
         self.command = list(map(float, self.command))
@@ -235,7 +235,8 @@ class LocoEnv(MjEnv):
             self.seg_peak = max(self.seg_peak, h - h0)
             self.flew |= bool(not touch.any() and h > h0 and not windup)
         landed = 0.0
-        if self.since_jump >= 1.5 and self.since_jump - self.dt < 1.5:     # 1.5 s after a jump command, still standing
+        land_s = self.task.get("land_s", 1.5)
+        if self.since_jump >= land_s and self.since_jump - self.dt < land_s:   # land_s after a jump command, still standing
             # the jump is only worth it if it lands: a bonus for the height reached, a penalty for not leaving the ground
             landed = self.w["landed"] * (min(self.seg_peak, 0.15) / 0.15 if self.flew else -0.5)
             self.seg_peak, self.flew = 0.0, False
@@ -248,7 +249,7 @@ class LocoEnv(MjEnv):
         xy = self.data.qpos[:2]
         info = {"fell": bool(fell), "x": float(xy[0]), "y": float(xy[1]), "height": h, "vx": float(v[0]),
                 "command": cmd.tolist(), "jump_peak": self.jump_peak}
-        return obs, float(reward) - (5.0 if fell else 0.0), bool(fell), self.steps >= self.max_steps, info
+        return obs, float(reward) - (self.w["fall"] if fell else 0.0), bool(fell), self.steps >= self.max_steps, info
 
 
 def evaluate(env: LocoEnv, act, episodes: int = 10, seed: int = 1000) -> dict:
