@@ -599,9 +599,12 @@ function slowJoints() {
 }
 // a job that learns only to jump and land: no walking commands, more jumps, 15 M steps (about 1.2 h on GitHub's runner);
 // stiffer servos and twice the action range: a jump needs about twice body weight through the knees
-// land_s: stand this long after each jump, and only then pay the landing bonus; a fall costs as much as a good jump earns
+// land_s: stand this long after each jump, and only then pay the landing bonus. jump_ref: the jump to follow, as
+// [seconds, crouch amount]: crouch, stretch to push off, tuck in the air, absorb the landing, stand.
+// gait_period 1e6 freezes the walking clock, so a jump does not depend on when it is asked for.
 const JUMP_ONLY = { command_mix: { stand: 0.3, jump: 0.7 }, commands: { forward: [0, 0], turn: [0, 0] }, jump_s: 0.8,
-                    land_s: 3.5, episode_s: 20, reward: { fall: 25 },
+                    land_s: 3.5, episode_s: 20, gait_period: 1e6,
+                    jump_ref: [[0, 0], [0.3, 1], [0.4, 1], [0.47, -0.8], [0.65, -0.8], [0.8, 0.4], [1.1, 0.7], [1.6, 0.3], [2.2, 0]],
                     pd_scale: 2, action: { type: 'position', mode: 'absolute', scale: 0.5 }, train: { steps: 15000000 } };
 
 // ------------------------------------------------------------------ training on GitHub Actions (js/train.js)

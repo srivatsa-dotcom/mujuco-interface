@@ -26,6 +26,18 @@ def test_stands_at_default_pose_and_falls_when_pushed_over():
     assert fell
 
 
+def test_jump_reference_rewards_the_crouch_at_its_time():
+    task = load_task(os.path.join(ROOT, "examples", "humanoid_walk.yaml"))
+    task.update(crouch_pose={"left_knee": 0.5}, jump_ref=[[0, 0], [0.3, 1], [1, 1]])
+    env = LocoEnv(task, randomize=False, seed=0)
+    env.reset(options={"exact": True})
+    q = np.asarray(env.policy["default_pose"])
+    env.jump_t = 0.0
+    assert env.jump_ref_reward(q, True) > 0.99                    # standing pose at the start of the jump
+    env.jump_t = 0.5
+    assert abs(env.jump_ref_reward(q, True) - np.exp(-1)) < 1e-6  # crouch wanted (0.5 rad on the knee), standing is off
+
+
 def test_auto_task_finds_the_feet_and_leg_joints(tmp_path):
     t = auto_task(URDF)
     assert t["feet"] == ["left_foot", "right_foot"]

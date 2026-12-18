@@ -115,9 +115,12 @@ class LocoEnv(MjEnv):
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (sum(t["size"] for t in p["observation"]),), np.float32)
         self.np_random, _ = gym.utils.seeding.np_random(seed)
         self.w = {"track": 2.0, "turn": 1.0, "alive": 0.2, "upright": 1.0, "height": 10.0, "lateral": 0.5,
-                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "crouch": 1.5, "landed": 20.0, "fall": 5.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
+                  "vertical": 0.5, "air_time": 1.0, "action_rate": 0.01, "joint_vel": 1e-4, "jump": 3.0, "flight": 2.0, "crouch": 1.5, "landed": 20.0, "fall": 5.0, "jump_ref": 3.0, "gait": 1.2, "ref_pose": 1.6, **task.get("reward", {})}
         # humanoid-gym style reference stepping: joint offsets for each foot's swing (task swing_pose, one dict per foot)
         self.crouch_pose = np.array([task.get("crouch_pose", {}).get(j, 0.0) for j in p["joints"]])   # jump wind-up, offsets
+        # reference jump: [[seconds from the jump command, crouch amount]], the pose is default + amount * crouch_pose
+        # (1 = full crouch, negative = legs stretched for the push-off); after the last key it holds the last amount
+        self.jump_ref = np.array(task.get("jump_ref", []), float).reshape(-1, 2)
         self.swing_pose = np.array([[sp.get(j, 0.0) for j in p["joints"]] for sp in task.get("swing_pose", [{}] * len(p["feet"]))])
 
     def sample_segment(self):
@@ -145,6 +148,11 @@ class LocoEnv(MjEnv):
         amount = np.array([max(s, 0.0), max(-s, 0.0)]) * (abs(s) >= 0.1)      # left swings on sin > 0; double support near 0
         d = np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount @ self.swing_pose)
         return float(np.exp(-2 * d) - 0.2 * min(d, 0.5))
+
+    def jump_ref_reward(self, q, jump: bool) -> float:
+        t = self.jump_t if jump else self.policy["jump_s"] + self.since_jump      # time since the jump command started
+        amount = np.interp(t, self.jump_ref[:, 0], self.jump_ref[:, 1])
+        return float(np.exp(-2 * np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount * self.crouch_pose)))
 
     def swing(self) -> np.ndarray:
         s = np.sin(2 * np.pi * self.t / self.policy["gait_period"])
@@ -209,7 +217,7 @@ class LocoEnv(MjEnv):
         moving = abs(cmd[0]) > 0.05 or abs(cmd[1]) > 0.05
         self.jump_t = self.jump_t + self.dt if jump else 0.0       # time into the jump command
         self.since_jump = 0.0 if jump else self.since_jump + self.dt
-        windup = jump and self.jump_t < 0.4 and self.crouch_pose.any()
+        windup = jump and self.jump_t < 0.4 and self.crouch_pose.any() and not len(self.jump_ref)
         airborne_ok = jump or self.since_jump < 0.6           # still flying or landing: no stand penalties yet
         rew = {
             "track": np.exp(-(v[0] - cmd[0]) ** 2 / 0.25),      # wide enough that standing still is not the best bet
@@ -229,6 +237,7 @@ class LocoEnv(MjEnv):
             # stepping hint from the clock: while moving, the left foot swings when sin > 0.2, the right when sin < -0.2
             "gait": float(np.mean(np.where(self.swing() != touch, 1.0, -0.3))) if moving else 0.0,
             "ref_pose": self.ref_pose_reward(r["joint_pos"]) if moving else 0.0,
+            "jump_ref": self.jump_ref_reward(r["joint_pos"], jump) if len(self.jump_ref) else 0.0,
         }
         if airborne_ok:
             self.jump_peak = max(self.jump_peak, h - h0)
