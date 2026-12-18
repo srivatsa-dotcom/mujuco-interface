@@ -442,6 +442,7 @@ function policyReset() {
   sim.mj.mj_forward(sim.model, sim.data);
   pol.jointTarget = [...p.default_pose];
   pol.t0 = d.time;
+  pol.jclock = 1e9; pol.lastJump = 0;               // seconds since the last jump command started (mjpipe/loco.py jclock)
   pol.plan = null;
   pol.lastAction = p.joints.map(() => 0);
   pol.nextT = d.time;
@@ -474,7 +475,9 @@ async function policyStep(end) {
             if (!cmd) { cmd = [0, 0, 0]; say('robot', 'Done.\n' + me.plan.log.join('\n')); me.plan = null; }
           }
           if (base[2] < 0.5 * me.json.stand_height && me.plan) { say('error', `It fell during “${me.plan.current?.text}”. More training may help.`); me.plan = null; }
-          raw = locoRaw(me.json, [...base, ...q], [...Array.from(s.data.qvel.subarray(0, 6)), ...qd], me.lastAction, cmd, t);
+          me.jclock = (cmd[2] && !me.lastJump ? 0 : me.jclock) + 1 / me.json.control_hz;
+          me.lastJump = cmd[2];
+          raw = locoRaw(me.json, [...base, ...q], [...Array.from(s.data.qvel.subarray(0, 6)), ...qd], me.lastAction, cmd, me.json.jump_clock ? me.jclock : t);
         } else raw = rawTerms(me.json, q, qd, me.target, me.lastAction, me.jointTarget);
         const obs = buildObs(me.json, raw);
         const out = await me.session.run({ obs: new me.ort.Tensor('float32', obs, [1, me.n]) });
@@ -601,9 +604,9 @@ function slowJoints() {
 // stiffer servos and twice the action range: a jump needs about twice body weight through the knees
 // land_s: stand this long after each jump, and only then pay the landing bonus. jump_ref: the jump to follow, as
 // [seconds, crouch amount]: crouch, stretch to push off, tuck in the air, absorb the landing, stand.
-// gait_period 1e6 freezes the walking clock, so a jump does not depend on when it is asked for.
+// With jump_ref the policy's clock counts from the jump command, so a jump does not depend on when it is asked for.
 const JUMP_ONLY = { command_mix: { stand: 0.3, jump: 0.7 }, commands: { forward: [0, 0], turn: [0, 0] }, jump_s: 0.8,
-                    land_s: 3.5, episode_s: 20, gait_period: 1e6,
+                    land_s: 3.5, episode_s: 20,
                     jump_ref: [[0, 0], [0.3, 1], [0.4, 1], [0.47, -0.8], [0.65, -0.8], [0.8, 0.4], [1.1, 0.7], [1.6, 0.3], [2.2, 0]],
                     pd_scale: 2, action: { type: 'position', mode: 'absolute', scale: 0.5 }, train: { steps: 15000000 } };
 

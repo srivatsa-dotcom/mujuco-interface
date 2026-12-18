@@ -27,7 +27,8 @@ def raw_terms(policy: dict, qpos, qvel, last_action, command, t: float) -> dict:
     """qpos/qvel: the freejoint (7 + 6 values) followed by the policy joints, in policy order."""
     qpos, qvel = np.asarray(qpos, float), np.asarray(qvel, float)
     R = quat_mat(qpos[3:7])
-    ph = 2 * np.pi * t / policy["gait_period"]
+    # jump policies: t is the time since the jump command started, the clock runs half a turn and then stays
+    ph = np.pi * min(t, policy["jump_clock"]) / policy["jump_clock"] if "jump_clock" in policy else 2 * np.pi * t / policy["gait_period"]
     return {"base_height": qpos[2:3], "gravity": R.T @ np.array([0.0, 0.0, -1.0]),
             "base_lin_vel": R.T @ qvel[0:3], "base_ang_vel": qvel[3:6],      # freejoint angular velocity is already local
             "joint_pos": qpos[7:], "joint_vel": qvel[6:], "last_action": np.asarray(last_action, float),
@@ -80,6 +81,8 @@ def build(task: dict):
             {"name": "clock", "size": 2, "unit": "1", "offset": 0.0, "scale": 1.0},
         ],
     }
+    if task.get("jump_ref"):
+        policy["jump_clock"] = float(task["jump_ref"][-1][0]) + 0.2
     return model, xml, policy
 
 
@@ -149,9 +152,8 @@ class LocoEnv(MjEnv):
         d = np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount @ self.swing_pose)
         return float(np.exp(-2 * d) - 0.2 * min(d, 0.5))
 
-    def jump_ref_reward(self, q, jump: bool) -> float:
-        t = self.jump_t if jump else self.policy["jump_s"] + self.since_jump      # time since the jump command started
-        amount = np.interp(t, self.jump_ref[:, 0], self.jump_ref[:, 1])
+    def jump_ref_reward(self, q) -> float:
+        amount = np.interp(self.jclock, self.jump_ref[:, 0], self.jump_ref[:, 1])
         return float(np.exp(-2 * np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount * self.crouch_pose)))
 
     def swing(self) -> np.ndarray:
@@ -166,7 +168,8 @@ class LocoEnv(MjEnv):
             nz = self.task.get("randomize", {}).get("obs_noise", {})
             qpos[7:] += self.np_random.normal(0, nz.get("joint_pos", 0), len(self.qadr))
             qvel[6:] += self.np_random.normal(0, nz.get("joint_vel", 0), len(self.vadr))
-        self.raw = raw_terms(self.policy, qpos, qvel, self.last_action, self.command, self.t)
+        self.raw = raw_terms(self.policy, qpos, qvel, self.last_action, self.command,
+                             self.jclock if "jump_clock" in self.policy else self.t)
         return O.build(self.policy, self.raw)
 
     def reset(self, *, seed=None, options=None):
@@ -187,6 +190,7 @@ class LocoEnv(MjEnv):
         self.air = np.zeros(len(self.foot_geoms))
         self.steps, self.t, self.jump_peak, self.since_jump, self.jump_t = 0, 0.0, 0.0, 1e9, 0.0
         self.seg_peak, self.flew = 0.0, False
+        self.jclock = 1e9                                     # seconds since the last jump command started
         return self.observe(noise=self.randomize), {}
 
     def next_segment(self):
@@ -208,6 +212,7 @@ class LocoEnv(MjEnv):
         self.steps += 1
         self.t += self.dt
         cmd = np.array(self.command)
+        self.jclock = (0.0 if cmd[2] > 0.5 and self.jump_t == 0 else self.jclock) + self.dt   # js/app.js does the same
         obs = self.observe(noise=self.randomize)
         r, w = self.raw, self.w
         v, wv, g, h = r["base_lin_vel"], r["base_ang_vel"], r["gravity"], float(r["base_height"][0])
@@ -237,7 +242,7 @@ class LocoEnv(MjEnv):
             # stepping hint from the clock: while moving, the left foot swings when sin > 0.2, the right when sin < -0.2
             "gait": float(np.mean(np.where(self.swing() != touch, 1.0, -0.3))) if moving else 0.0,
             "ref_pose": self.ref_pose_reward(r["joint_pos"]) if moving else 0.0,
-            "jump_ref": self.jump_ref_reward(r["joint_pos"], jump) if len(self.jump_ref) else 0.0,
+            "jump_ref": self.jump_ref_reward(r["joint_pos"]) if len(self.jump_ref) else 0.0,
         }
         if airborne_ok:
             self.jump_peak = max(self.jump_peak, h - h0)

@@ -76,9 +76,11 @@ const quatMat = ([w, x, y, z]) => [
   [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]];
 
 // Port of mjpipe/loco.py raw_terms. qpos/qvel: the freejoint (7 + 6 values) then the policy joints.
+// t: time since the policy started, or for a policy with jump_clock, since the last jump command started.
 export function locoRaw(policy, qpos, qvel, lastAction, command, t) {
   const R = quatMat(qpos.slice(3, 7)), tr = v => [0, 1, 2].map(j => R[0][j] * v[0] + R[1][j] * v[1] + R[2][j] * v[2]);
-  const ph = 2 * Math.PI * t / policy.gait_period;
+  // jump policies: t is the time since the jump command started; the clock runs half a turn and then stays
+  const ph = policy.jump_clock ? Math.PI * Math.min(t, policy.jump_clock) / policy.jump_clock : 2 * Math.PI * t / policy.gait_period;
   return { base_height: [qpos[2]], gravity: tr([0, 0, -1]), base_lin_vel: tr(qvel.slice(0, 3)), base_ang_vel: qvel.slice(3, 6),
            joint_pos: qpos.slice(7), joint_vel: qvel.slice(6), last_action: lastAction, command, clock: [Math.sin(ph), Math.cos(ph)] };
 }

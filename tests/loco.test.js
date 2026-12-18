@@ -13,6 +13,14 @@ test('browser walking observation equals training', () => {
   }
 });
 
+test('a jump policy clock counts from the jump command and stops after jump_clock', () => {
+  const p = { jump_clock: 2.4, gait_period: 0.8 }, q = [0, 0, 1, 1, 0, 0, 0], v = [0, 0, 0, 0, 0, 0];
+  const clock = t => locoRaw(p, q, v, [], [0, 0, 0], t).clock;
+  assert.deepEqual(clock(0), [0, 1]);
+  assert.ok(Math.abs(clock(1.2)[0] - 1) < 1e-12);           // half way: a quarter turn
+  assert.deepEqual(clock(1e9), clock(2.4));                  // no jump yet = long after one
+});
+
 test('chat words become moves', () => {
   assert.deepEqual(parseMoves('walk for 3 meters and jump').map(m => [m.kind, m.amount]), [['walk', 3], ['jump', 1]]);
   assert.deepEqual(parseMoves('turn right 45, stand 2').map(m => [m.kind, +m.amount.toFixed(3)]), [['turn', -0.785], ['stand', 2]]);

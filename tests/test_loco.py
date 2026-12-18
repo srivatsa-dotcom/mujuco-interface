@@ -32,10 +32,15 @@ def test_jump_reference_rewards_the_crouch_at_its_time():
     env = LocoEnv(task, randomize=False, seed=0)
     env.reset(options={"exact": True})
     q = np.asarray(env.policy["default_pose"])
-    env.jump_t = 0.0
-    assert env.jump_ref_reward(q, True) > 0.99                    # standing pose at the start of the jump
-    env.jump_t = 0.5
-    assert abs(env.jump_ref_reward(q, True) - np.exp(-1)) < 1e-6  # crouch wanted (0.5 rad on the knee), standing is off
+    env.jclock = 0.0
+    assert env.jump_ref_reward(q) > 0.99                    # standing pose at the start of the jump
+    env.jclock = 0.5
+    assert abs(env.jump_ref_reward(q) - np.exp(-1)) < 1e-6  # crouch wanted (0.5 rad on the knee), standing is off
+    assert env.policy["jump_clock"] == 1.2
+    env.reset(options={"exact": True, "segments": [([0, 0, 1], 0.1), ([0, 0, 0], 5)]})
+    clocks = [env.step(np.zeros(env.action_space.shape)) and env.raw["clock"].copy() for _ in range(70)]
+    assert np.allclose(clocks[0], [np.sin(np.pi * 0.02 / 1.2), np.cos(np.pi * 0.02 / 1.2)])   # 1 step into the jump
+    assert np.allclose(clocks[-1], [0, -1], atol=1e-9)                                        # after the clock ran out
 
 
 def test_auto_task_finds_the_feet_and_leg_joints(tmp_path):
