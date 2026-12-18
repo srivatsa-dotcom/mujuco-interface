@@ -24,7 +24,7 @@ BASE = {"class": "humanoid", "task": "locomotion", "control_hz": 50, "physics_dt
         "commands": {"forward": [0.0, 0.8], "turn": [-0.8, 0.8]}, "jump_s": 0.6, "episode_s": 10,
         "randomize": {"friction": [0.7, 1.3], "mass": [0.9, 1.1], "motor": [0.9, 1.1], "latency_steps": [0, 1],
                       "obs_noise": {"joint_pos": 0.01, "joint_vel": 0.2}},
-        "train": {"algo": "PPO", "steps": 30_000_000, "envs": 16, "n_steps": 512, "torch_threads": 1, "batch_size": 4096, "epochs": 5,
+        "train": {"algo": "PPO", "steps": 30_000_000, "envs": 64, "n_steps": 128, "torch_threads": 1, "batch_size": 4096, "epochs": 5,
                   "gamma": 0.99, "net": [256, 128], "log_std_init": -0.5}}
 
 

@@ -50,7 +50,7 @@ def test_auto_task_finds_the_feet_and_leg_joints(tmp_path):
     (tmp_path / "robot" / "h.urdf").write_text(open(URDF).read())
     (tmp_path / "job.json").write_text(json.dumps({"robot": "robot/h.urdf", "task": {"train": {"steps": 1000}}}))
     task = load_task(prepare(str(tmp_path), str(tmp_path / "work")))
-    assert task["task"] == "locomotion" and task["train"]["steps"] == 1000 and task["train"]["envs"] == 16
+    assert task["task"] == "locomotion" and task["train"]["steps"] == 1000 and task["train"]["envs"] == 64
     (tmp_path / "job.json").write_text(json.dumps({"robot": "../../etc/passwd"}))
     try:
         prepare(str(tmp_path), str(tmp_path / "work"))

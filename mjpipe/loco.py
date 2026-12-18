@@ -93,6 +93,26 @@ def lowest_point_data(m, d, bodies) -> float:
     return float(low)
 
 
+def foot_contacts(m, d, foot_bodies) -> np.ndarray:
+    """Which feet touch something: any contact with a geom of that foot body."""
+    return (m.geom_bodyid[d.contact.geom[:d.ncon]].reshape(-1, 1) == foot_bodies).any(0)   # not np.isin: 5x slower here
+
+
+# The two reference rewards take one env's values or a batch's (q: (N, joints), times: (N,)), for mjpipe.batch.
+def ref_pose_reward(env, q, t):
+    """humanoid-gym _reward_joint_pos: close to default pose + the swing offsets, scaled by the clock."""
+    s = np.sin(2 * np.pi * np.asarray(t) / env.policy["gait_period"])
+    amount = np.stack([np.maximum(s, 0.0), np.maximum(-s, 0.0)], -1) * (np.abs(s) >= 0.1)[..., None]   # left swings on sin > 0
+    d = np.linalg.norm(q - env.default - amount @ env.swing_pose, axis=-1)
+    return np.exp(-2 * d) - 0.2 * np.minimum(d, 0.5)
+
+
+def jump_ref_reward(env, q, jump, jump_t, since_jump):
+    t = np.where(jump, jump_t, env.policy["jump_s"] + since_jump)      # time since the jump command started
+    amount = np.interp(t, env.jump_ref[:, 0], env.jump_ref[:, 1])
+    return np.exp(-2 * np.linalg.norm(q - env.default - np.asarray(amount)[..., None] * env.crouch_pose, axis=-1))
+
+
 class LocoEnv(MjEnv):
     """Episodes are a few command segments: stand, walk/turn, or jump (flag on for jump_s, then stand)."""
 
@@ -107,7 +127,8 @@ class LocoEnv(MjEnv):
         self.max_steps = round(task["episode_s"] * task["control_hz"])
         self.qadr = np.array([m.jnt_qposadr[m.joint(j).id] for j in p["joints"]])
         self.vadr = np.array([m.jnt_dofadr[m.joint(j).id] for j in p["joints"]])
-        self.foot_geoms = [np.flatnonzero(m.geom_bodyid == m.body(f).id) for f in p["feet"]]
+        self.foot_bodies = np.array([m.body(f).id for f in p["feet"]])
+        self.default = np.asarray(p["default_pose"])
         self.randomize = randomize
         self.nominal = {k: getattr(m, k).copy() for k in ("geom_friction", "body_mass", "actuator_gainprm", "actuator_biasprm")}
         n = len(p["joints"])
@@ -134,25 +155,13 @@ class LocoEnv(MjEnv):
         return [R.uniform(*c["forward"]), R.uniform(*c["turn"]) * (R.random() < 0.5), 0.0], R.uniform(2, 5)
 
     def foot_contacts(self) -> np.ndarray:
-        d = self.data
-        touch = np.zeros(len(self.foot_geoms), bool)
-        for i in range(d.ncon):
-            g = (d.contact[i].geom1, d.contact[i].geom2)
-            for k, fg in enumerate(self.foot_geoms):
-                touch[k] |= g[0] in fg or g[1] in fg
-        return touch
+        return foot_contacts(self.model, self.data, self.foot_bodies)
 
     def ref_pose_reward(self, q) -> float:
-        """humanoid-gym _reward_joint_pos: close to default pose + the swing offsets, scaled by the clock."""
-        s = np.sin(2 * np.pi * self.t / self.policy["gait_period"])
-        amount = np.array([max(s, 0.0), max(-s, 0.0)]) * (abs(s) >= 0.1)      # left swings on sin > 0; double support near 0
-        d = np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount @ self.swing_pose)
-        return float(np.exp(-2 * d) - 0.2 * min(d, 0.5))
+        return float(ref_pose_reward(self, q, self.t))
 
     def jump_ref_reward(self, q, jump: bool) -> float:
-        t = self.jump_t if jump else self.policy["jump_s"] + self.since_jump      # time since the jump command started
-        amount = np.interp(t, self.jump_ref[:, 0], self.jump_ref[:, 1])
-        return float(np.exp(-2 * np.linalg.norm(q - np.asarray(self.policy["default_pose"]) - amount * self.crouch_pose)))
+        return float(jump_ref_reward(self, q, jump, self.jump_t, self.since_jump))
 
     def swing(self) -> np.ndarray:
         s = np.sin(2 * np.pi * self.t / self.policy["gait_period"])
@@ -184,7 +193,7 @@ class LocoEnv(MjEnv):
         self.next_segment()
         self.last_action = np.zeros(len(self.qadr))
         self.pending = [self.last_action] * self.latency
-        self.air = np.zeros(len(self.foot_geoms))
+        self.air = np.zeros(len(self.foot_bodies))
         self.steps, self.t, self.jump_peak, self.since_jump, self.jump_t = 0, 0.0, 0.0, 1e9, 0.0
         self.seg_peak, self.flew = 0.0, False
         return self.observe(noise=self.randomize), {}
@@ -231,7 +240,7 @@ class LocoEnv(MjEnv):
             "action_rate": -np.sum((action - prev) ** 2),
             "joint_vel": -np.sum(r["joint_vel"] ** 2),
             # a jump: wind up into the crouch pose first (if the task gives one), then go up
-            "crouch": float(np.exp(-2 * np.linalg.norm(r["joint_pos"] - np.asarray(self.policy["default_pose"]) - self.crouch_pose))) if windup else 0.0,
+            "crouch": float(np.exp(-2 * np.linalg.norm(r["joint_pos"] - self.default - self.crouch_pose))) if windup else 0.0,
             "jump": (np.clip(h - h0, 0, 0.3) / 0.3 + 0.3 * max(v[2], 0.0)) if jump and not windup else 0.0,
             "flight": float(not touch.any() and h > h0) if jump and not windup else 0.0,   # both feet off the ground, body up
             # stepping hint from the clock: while moving, the left foot swings when sin > 0.2, the right when sin < -0.2

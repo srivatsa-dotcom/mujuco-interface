@@ -21,7 +21,7 @@ randomize:
   motor: [0.9, 1.1]
   latency_steps: [0, 1]
   obs_noise: {joint_pos: 0.01, joint_vel: 0.2}
-train: {algo: PPO, steps: 30000000, envs: 16, n_steps: 512, torch_threads: 1, batch_size: 4096, epochs: 5, gamma: 0.99, net: [256, 128], log_std_init: -0.5}
+train: {algo: PPO, steps: 30000000, envs: 64, n_steps: 128, torch_threads: 1, batch_size: 4096, epochs: 5, gamma: 0.99, net: [256, 128], log_std_init: -0.5}
 # humanoid-gym style reference step (https://github.com/roboterax/humanoid-gym): offsets from the default pose
 # while that foot swings (one entry per foot, in feet order)
 swing_pose:

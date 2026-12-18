@@ -1,5 +1,20 @@
 # Faster walking training on the CPU
 
+**Status:** Phases 1 and 2 are built (`mjpipe/loco.py`, `mjpipe/batch.py`, `tests/test_batch.py`). Measured on 4 cores, walking task:
+
+| Setup | Training steps/s | 1 M steps | Reward at 1 M steps (1 seed) |
+|---|---|---|---|
+| Before: 16 envs, one process each | 4,588 | 3.3 min | 35.1 |
+| Batched, 16 envs (same PPO settings as before) | 6,571 | | |
+| **Batched, 64 envs, `n_steps: 128` (new default)** | **9,763** | **1.7 min** | **32.5** |
+| Batched, 128 envs | 11,514 | | |
+
+The 64-env default collects the same 8,192 steps per update as before, as 64 × 128 instead of 16 × 512. Its reward at 1 M steps is within what one seed can tell apart. A full 30 M-step run with the new default has not been done yet.
+
+Two changes from the plan below: the physics runs on a Python thread pool (`mj_step` releases the GIL; 45,400 control steps/s on 4 threads) instead of `mujoco.rollout`, because each env keeps its own `MjData`, so contacts and the existing randomization work unchanged. And `foot_contacts` compares arrays directly: `np.isin` was 5× slower for these few contacts.
+
+The plan as written before the work:
+
 Goal: train the humanoid walk/turn/jump policy (`examples/humanoid_walk.yaml`, 30 M steps) in much less wall time on a CPU, so anyone can train without a GPU: on a 4-core GitHub Actions runner, a laptop or a lab PC.
 
 ## Where the time goes today

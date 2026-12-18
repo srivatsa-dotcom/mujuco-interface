@@ -108,7 +108,7 @@ mjpipe export runs/arm6_reach
 mjpipe eval runs/arm6_reach --randomize
 ```
 
-`train` uses every core (`--envs`), saves checkpoints, continues with `--resume` and fine-tunes with `--finetune-from zoo/arm6_reach/model.zip`. `export` checks that the ONNX file gives the same actions as PyTorch. `eval` runs the ONNX file, which is what gets deployed, and writes `eval.json`.
+`train` uses every core (`--envs`). Walking tasks step all their envs in one process, the physics on a thread pool ([`mjpipe/batch.py`](mjpipe/batch.py), about 2× faster than one process per env; `train: {batched: false}` turns it off). It saves checkpoints, continues with `--resume` and fine-tunes with `--finetune-from zoo/arm6_reach/model.zip`. `export` checks that the ONNX file gives the same actions as PyTorch. `eval` runs the ONNX file, which is what gets deployed, and writes `eval.json`.
 
 To watch a policy, open the site, load the robot, then **Load policy** and choose `policy.onnx` and `policy.json`. The page runs it with onnxruntime-web on the CPU. The **6-axis arm** and **two-armed torso** links load trained ones from [`zoo/`](zoo/).
 
@@ -118,6 +118,8 @@ Measured training time:
 |---|---|---|---|---|
 | arm6, reach | 1 M | 4 cores, Intel Xeon 2.3 GHz | 6.3 min | 100% within 3 cm, mean error 4 mm, 0.4 s to reach |
 | semi_humanoid, bimanual reach (9 joints, both hands) | 2 M | 4 cores, Intel Xeon 2.3 GHz | 14.1 min | 100% within 3 cm, mean error 8 mm, 0.4 s to reach |
+
+Walking (`examples/humanoid_walk.yaml`), training speed on 4 cores: 4,588 steps/s with 16 envs in separate processes, 9,763 with 64 batched envs (the default), 11,514 with 128. 1 M steps took 3.3 min before and 1.7 min batched, with similar reward. Details: [`docs/cpu-training.md`](docs/cpu-training.md).
 
 ### policy.json, the contract
 

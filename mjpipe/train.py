@@ -1,4 +1,4 @@
-"""mjpipe train: Stable-Baselines3 PPO on CPU, parallel envs, checkpoints, resume and fine-tune."""
+"""mjpipe train: Stable-Baselines3 PPO on CPU, parallel or batched envs, checkpoints, resume and fine-tune."""
 from __future__ import annotations
 
 import json
@@ -59,7 +59,12 @@ def train(task_path: str, out: str, steps: int | None = None, envs: int | None =
     probe = make_env(task, randomize=False)
     with open(os.path.join(out, "policy.json"), "w") as f:
         json.dump(probe.policy, f, indent=1)
-    vec = (SubprocVecEnv if envs > 1 else DummyVecEnv)([_make(task, seed + i) for i in range(envs)])
+    fns = [_make(task, seed + i) for i in range(envs)]
+    if task.get("task") == "locomotion" and cfg.get("batched", True):
+        from .batch import BatchLocoEnv     # one process, physics on threads: tests/test_batch.py, docs/cpu-training.md
+        vec = BatchLocoEnv(fns)
+    else:
+        vec = (SubprocVecEnv if envs > 1 else DummyVecEnv)(fns)
     vec = VecMonitor(vec)
     last = os.path.join(out, "model.zip")
     torch.set_num_threads(cfg.get("torch_threads", max(1, (os.cpu_count() or 1) // 2)))
